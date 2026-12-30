@@ -149,3 +149,7 @@ dialog.wide{width:min(1160px,96vw)}#pmc{display:block;margin:.6rem auto;touch-ac
 @media(min-width:901px){.land .menub{display:none}}@media(max-width:900px){.backb,.menub{width:40px;height:40px}.backb{margin-right:-.15rem}.bar .link#jobs,.bar .link#mywork{display:none}.dz .bar nav{flex:0}}@media(max-width:480px){.bar{padding-inline:.7rem}.bar:has(.backb) .logo{font-size:0;gap:0}.lang select{max-width:5.6rem}}
 @media print{.menu,.backb,.menub{display:none!important}}
 @media(max-width:480px){.lang select{max-width:6.1rem;appearance:none;-webkit-appearance:none;background-image:none!important;padding-inline:.6em;text-align:center}}
+
+/* shade bar: pick the surface, then the shade */
+.shades i{display:flex;gap:.35rem;align-items:center;font-style:normal}.shw{display:flex;align-items:center;background:rgba(37,36,28,.88);color:#f6f3ea;border-radius:var(--r);overflow:hidden}.shades .shw span{background:none;padding-right:.2em;margin:0}.shw select{background:none;color:#ffd25e;border:0;font:inherit;font-weight:650;min-height:38px;padding:.3em .6em .1em .3em;cursor:pointer}.shw option{color:#25241c;background:#f6f3ea}
+@media(max-width:900px){.shw{position:absolute;right:0;bottom:calc(100% + .45rem)}.shw select{min-height:34px;padding-left:.7em}.shades i{gap:.25rem}}

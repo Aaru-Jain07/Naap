@@ -1,9 +1,13 @@
 // Draws a wall flat and to scale: scanned plaster, rolled paint, tiles, and path-traced doors and windows.
 import { SILL, wallLen } from './measure.js';
 const load = u => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = u; });
-let art; export const ready = () => art ||= Promise.all(['wall', 'floor', 'wood', 'door', 'window'].map(n => load(`/tex/${n}.webp`))).then(([wall, floor, wood, door, window]) => ({ wall, floor, wood, door, window }));
+let art; export const ready = () => art ||= Promise.all(['wall', 'floor', 'wood', 'door', 'window', 'planks'].map(n => load(`/tex/${n}.webp`))).then(([wall, floor, wood, door, window, planks]) => ({ wall, floor, wood, door, window, planks }));
 const rnd = s => { let x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
-export const PAINTS = ['#86a99a', '#c9a24f', '#b8705a', '#d8ccb4', '#6d8a96', '#a9b67c', '#8c6f8f'];
+export const PAINTS = ['#86a99a', '#c9a24f', '#b8705a', '#d8ccb4', '#d99a6c', '#a9b67c', '#8c6f8f'];
+export const SHADES = { c: ['#efe0b0', '#f3ead2', '#dfe6d8', '#ead7c9', '#d9c7a0', '#c9d3c4', '#b8705a'], f: ['#fffaf0', '#d8cfb8', '#a9aba6', '#b5694c', '#8fa68c', '#c9a878', '#5b574f'], t: ['#f1e3c6', '#d9e4d6', '#86a99a', '#e8c98c', '#c98a72', '#b9a3b4', '#6f6a60'] };
+export const FLOORS = { tile: ['floor', 4, '#e6e1d6'], marble: ['floor', 7, '#fffaf0'], grey: ['floor', 2, '#a9aba6'], red: ['floor', 2, '#b5694c'], wood: ['planks', 6, '#d8a874'], dark: ['planks', 6, '#8d6446'], green: ['floor', 2, '#8fa68c'], bare: ['wall', 6, '#b9b3a6'] };
+/** The floor someone sees: the one chosen, else tiles when tiles were laid, else bare cement. */
+export const floorOf = r => FLOORS[r.floor] ? r.floor : r.work.floor_tile ? 'tile' : 'bare';
 export function place(room, i) {          // openings side by side, so they never overlap
   const ln = wallLen(room, i), list = (room.openings || []).filter(o => o.wall === i), tot = list.reduce((a, o) => a + o.w, 0), gap = Math.max(.15, (ln - tot) / (list.length + 1)); let x = gap;
   return list.map(o => { const w = Math.min(o.w, ln - .2), r = { ...o, w, x: Math.max(.05, Math.min(o.x ?? x, ln - w - .1)), y: o.type === 'door' ? 0 : Math.min(SILL, Math.max(.2, room.h - o.h - .3)) }; x += o.w + gap; return r; });
@@ -25,10 +29,13 @@ export function drawWall(cv, A, room, i, o) {   // o: k pixels per foot, p/t pro
     for (let r = 0; r < m; r++) for (let c = 0; c < n; c++) {
       const on = o.t >= 1 || (c + rnd(c * 7 + r) * .6 + r * .05) / (n + .6) < o.t, x = c * 2 * k, y = Y(Math.min(th, r + 1)), w = Math.min(2 * k, W - x), hh = Math.min(1, th - r) * k; g.fillStyle = 'rgba(92,86,76,.55)'; g.fillRect(x, y, w, hh); if (!on) continue;
       const v = 232 + rnd(c * 13 + r * 5 + i) * 12, q = g.createLinearGradient(x, y, x + w, y + hh); q.addColorStop(0, `rgb(${v},${v},${v - 5})`); q.addColorStop(.45, `rgb(${v - 10},${v - 9},${v - 15})`); q.addColorStop(.6, `rgb(${v + 6},${v + 6},${v + 3})`); q.addColorStop(1, `rgb(${v - 14},${v - 13},${v - 18})`); const e = Math.max(1, k * .02); g.fillStyle = q; g.fillRect(x + e, y + e, w - 2 * e, hh - 2 * e);
-    } g.fillStyle = '#c9c4b6'; g.fillRect(0, Y(th) - k * .07, W, k * .07); g.restore();
+    } if (room.tint?.t) { g.globalCompositeOperation = 'multiply'; g.fillStyle = room.tint.t; g.fillRect(0, Y(th), W, th * k); g.globalCompositeOperation = 'source-over'; } g.fillStyle = '#c9c4b6'; g.fillRect(0, Y(th) - k * .07, W, k * .07); g.restore();
   }
+  if (room.work.waterproof) { const y = Y(Math.min(room.proofH || 1, h)); g.fillStyle = 'rgba(38,52,44,.5)'; g.fillRect(0, y, W, H - y); g.fillStyle = 'rgba(240,179,35,.85)'; for (let x = 0; x < ln; x += .8) g.fillRect(x * k, y - k * .03, k * .45, Math.max(1.5, k * .06)); }
   for (const [on, y0, y1] of [[o.pf, th, h], [o.tf, 0, th]]) if (on && y1 > y0) { g.save(); g.beginPath(); g.rect(0, Y(y1), W, (y1 - y0) * k); g.clip(); g.strokeStyle = 'rgba(164,60,34,.55)'; g.lineWidth = k * .34; for (let x = -H; x < W + H; x += k * 1.15) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); } g.restore(); }
-  if (!th) { g.fillStyle = A.wood ? pat(g, A.wood, 3, k) : '#6a4a30'; let x = 0; for (const d of [...place(room, i).filter(d => d.type === 'door'), { x: ln, w: 0 }]) { if (d.x > x) g.fillRect(x * k, H - k * .3, (d.x - x) * k, k * .3); x = d.x + d.w; } g.fillStyle = 'rgba(48,40,30,.42)'; g.fillRect(0, H - k * .3, W, k * .3); g.fillStyle = 'rgba(255,240,215,.3)'; g.fillRect(0, H - k * .3, W, Math.max(1, k * .025)); }
+  if (!th && room.work.skirting) { g.fillStyle = A.wood ? pat(g, A.wood, 3, k) : '#6a4a30'; let x = 0; for (const d of [...place(room, i).filter(d => d.type === 'door'), { x: ln, w: 0 }]) { if (d.x > x) g.fillRect(x * k, H - k * .3, (d.x - x) * k, k * .3); x = d.x + d.w; } g.fillStyle = 'rgba(48,40,30,.42)'; g.fillRect(0, H - k * .3, W, k * .3); g.fillStyle = 'rgba(255,240,215,.3)'; g.fillRect(0, H - k * .3, W, Math.max(1, k * .025)); }
+  for (const t of o.flat ? room.things || [] : []) if (t.m && room.work.wardrobe && Math.abs((((t.a % 360) + 360) % 360) - [0, 270, 180, 90][i]) < 1) { // fitted wardrobes, on the wall they stand against
+    const c = [t.x, t.y, room.l - t.x, room.w - t.y][i], n = Math.max(2, Math.round(t.w / 2)), x = (c - t.w / 2) * k, y = Y(t.h), w = t.w * k; g.save(); g.shadowColor = 'rgba(30,24,14,.5)'; g.shadowBlur = k * .3; g.fillStyle = t.c || '#8a5a36'; g.fillRect(x, y, w, t.h * k); g.restore(); if (A.wood) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = .55; g.fillStyle = pat(g, A.wood, 4, k); g.fillRect(x, y, w, t.h * k); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } g.fillStyle = 'rgba(30,20,10,.6)'; for (let d = 1; d < n; d++) g.fillRect(x + d * w / n - 1, y, 2, t.h * k); g.fillStyle = '#d9d2c2'; for (let d = 0; d < n; d++) g.fillRect(x + (d + (d % 2 ? .1 : .84)) * w / n, y + t.h * k * .48, Math.max(2, k * .08), k * .7); }
   for (const p of place(room, i)) {
     const x = p.x * k, w = p.w * k, hh = p.h * k, y = Y(p.y + p.h), img = p.type === 'door' ? A.door : A.window;
     g.save(); g.shadowColor = 'rgba(30,24,14,.5)'; g.shadowBlur = k * .3; g.shadowOffsetX = k * .08; g.shadowOffsetY = k * .1; g.fillStyle = '#5b4028'; g.fillRect(x, y, w, hh); g.restore(); if (img) g.drawImage(img, x, y, w, hh);
@@ -41,10 +48,17 @@ export function drawWall(cv, A, room, i, o) {   // o: k pixels per foot, p/t pro
   if (o.light) { const q = g.createLinearGradient(o.light < 0 ? W : 0, 0, o.light < 0 ? 0 : W, H * .4); q.addColorStop(0, 'rgba(255,250,238,1)'); q.addColorStop(1, 'rgba(196,184,164,1)'); g.fillStyle = q; g.fillRect(0, 0, W, H); }
   g.globalCompositeOperation = 'source-over';
 }
-export function drawFlat(cv, A, kind, l, w, o) { // floor and ceiling pieces
-  const k = o.k, W = Math.max(2, Math.round(l * k)), H = Math.max(2, Math.round(w * k)); cv.width = W; cv.height = H; const g = cv.getContext('2d'), floor = kind === 'floor';
-  g.fillStyle = floor && A.floor && (o.tiled ? o.p > 0 : true) ? pat(g, A.floor, 4, k) : A.wall ? pat(g, A.wall, 6, k) : '#cfc4ae'; if (floor && o.tiled && o.p < 1) { g.fillStyle = A.wall ? pat(g, A.wall, 5, k) : '#a59a86'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(70,64,54,.45)'; g.fillRect(0, 0, W, H); if (o.p > 0) { g.fillStyle = pat(g, A.floor, 4, k); g.fillRect(0, 0, Math.round(l * o.p / 2) * 2 * k, H); } } else g.fillRect(0, 0, W, H);
-  if (!floor) { g.fillStyle = `rgba(250,248,242,${.35 + .5 * (o.p || 0)})`; g.fillRect(0, 0, W, H); }
+export function drawFlat(cv, A, kind, r, o) { // floor and ceiling pieces: o.k pixels per foot, o.p how much is finished
+  const l = r.l, w = r.w, k = o.k, W = Math.max(2, Math.round(l * k)), H = Math.max(2, Math.round(w * k)), full = (c, a = 1) => { g.globalAlpha = a; g.fillStyle = c; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }, tint = r.tint || {}; cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  if (kind === 'floor') {
+    const f = floorOf(r), [n, ft, c] = FLOORS[f], lay = (n, ft, c) => { full(A[n] ? pat(g, A[n], ft, k) : '#cfc4ae'); g.globalCompositeOperation = 'multiply'; full(c); g.globalCompositeOperation = 'source-over'; };
+    lay('wall', 5, '#a39c8e'); const x = o.p >= 1 || f === 'bare' ? W : Math.round(l * o.p / 2) * 2 * k; if (x > 0 && f !== 'bare') { g.save(); g.beginPath(); g.rect(0, 0, x, H); g.clip(); lay(n, ft, tint.f || c); g.restore(); } else if (tint.f) lay('wall', 5, tint.f);
+    if (o.old && f !== 'bare' && !r.work.floor_tile && !tint.f) full('#7d7462', .34); // an old floor nobody worked on
+    if (r.work.waterproof) { full('#26342c', .38); g.strokeStyle = 'rgba(240,179,35,.85)'; g.lineWidth = Math.max(1.5, k * .1); g.setLineDash([k * .6, k * .4]); g.strokeRect(k * .4, k * .4, W - k * .8, H - k * .8); g.setLineDash([]); }
+  } else {
+    full(A.wall ? pat(g, A.wall, 6, k) : '#cfc4ae'); const p = tint.c || r.work.false_ceiling ? 1 : r.work.ceiling_paint ? o.p : 0; if (p > 0) { full('#fbf9f3', .35 + .5 * p); if (tint.c) { g.globalCompositeOperation = 'multiply'; full(tint.c); g.globalCompositeOperation = 'source-over'; } }
+    if (r.work.false_ceiling) { const e = Math.min(l, w) * .16 * k; g.fillStyle = 'rgba(255,240,205,.55)'; g.fillRect(e - k * .22, e - k * .22, W - 2 * e + k * .44, H - 2 * e + k * .44); g.save(); g.beginPath(); g.rect(e, e, W - 2 * e, H - 2 * e); g.clip(); full('rgba(110,96,74,.2)'); g.restore(); const nx = Math.max(2, Math.round(l / 4)), ny = Math.max(2, Math.round(w / 4)), dot = (x, y) => { const q = g.createRadialGradient(x, y, 0, x, y, k * .8); q.addColorStop(0, 'rgba(255,250,232,1)'); q.addColorStop(.28, 'rgba(255,244,214,.9)'); q.addColorStop(1, 'rgba(255,240,205,0)'); g.fillStyle = q; g.fillRect(x - k, y - k, 2 * k, 2 * k); }; for (let a = 0; a < nx; a++) for (const y of [e / 2, H - e / 2]) dot((a + .5) * W / nx, y); for (let a = 1; a < ny - 1; a++) for (const x of [e / 2, W - e / 2]) dot(x, (a + .5) * H / ny); }
+  }
   if (o.fix) { g.strokeStyle = 'rgba(164,60,34,.5)'; g.lineWidth = k * .34; for (let x = -H; x < W + H; x += k * 1.15) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); } }
   g.globalCompositeOperation = 'multiply'; for (const [a, b, c, d] of [[0, 0, k * 1.8, 0], [W, 0, W - k * 1.8, 0], [0, 0, 0, k * 1.8], [0, H, 0, H - k * 1.8]]) { const q = g.createLinearGradient(a, b, c, d); q.addColorStop(0, 'rgba(58,46,30,.34)'); q.addColorStop(1, 'rgba(58,46,30,0)'); g.fillStyle = q; g.fillRect(0, 0, W, H); } g.globalCompositeOperation = 'source-over';
 }

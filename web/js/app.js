@@ -4,7 +4,7 @@ import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, boxes, check, lineArea, material, progress, quotes } from './measure.js';
 import { NAMES, bidTable, extrasHTML, formula, logHTML, roomLabel, shrink, states, stepsHTML, surfName, unit, whySize } from './shared.js';
 import { RoomView } from './views.js';
-import { PAINTS } from './wallart.js';
+import { floorOf, PAINTS, SHADES as TINTS } from './wallart.js';
 import { INCHI, chat } from './inchi.js';
 import { fresh, tour } from './tour.js';
 import { photoRoom } from './photo.js';
@@ -45,7 +45,7 @@ async function pull() { if (!job.token || document.hidden || busy) return; if (j
 function view() {
   chk = check(job); if (!V) return; const r = room();
   V.holesOn(job.step === 4 && chk.lines.some(l => l.why && /openings/.test(l.why.why)) ? 1 : 0);
-  V.set(r, states(chk, r.id), { label: roomLabel(chk, r.id, sel), colour: job.colour, all: !!job.preview });
+  V.set(r, states(chk, r.id), { label: roomLabel(chk, r.id, sel), done: job.step < 3 });
 }
 const chips = () => job.rooms.length > 1 || job.step === 1 ? `<div class="chips">${job.rooms.map((r, i) => `<button class="chip" data-room="${i}" aria-pressed="${i === ri}">${esc(r.name)}</button>`).join('')}${job.step === 1 ? `<button class="chip" data-do="addroom">+ ${t('addroom')}</button>` : ''}</div>` : '';
 const foot = (n, label) => `<div class="foot">${n > 1 ? `<button class="btn line" data-step="${n - 1}">${t('back')}</button>` : ''}${n < 5 ? `<button class="btn tape" data-step="${n + 1}">${label || t('next')}</button>` : `<a class="btn tape" data-slip href="/slip?j=${job.key}" target="_blank">${t('slipB')}</a>`}</div>`;
@@ -137,7 +137,7 @@ const openLeft = () => panel($('#dlg'), job, left(), { go: goItem, all: () => wa
 function draw(top) {
   const keep = document.activeElement, id = keep?.name && P.contains(keep) ? [keep.name, keep.closest('[data-op],[data-ln]')?.outerHTML.slice(0, 40)] : null, sc = P.scrollTop;
   if (id && !top && job.step > 2) { chk = check(job); view(); return; }
-  view(); const s = job.step; document.body.dataset.s = s;
+  view(); shades(); const s = job.step; document.body.dataset.s = s;
   P.innerHTML = `<div class="tapebar" style="--n:${s}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= s ? 'on' : ''}" data-step="${i}" ${i === s ? 'aria-current="step"' : ''}>${t('k5').split('|')[i - 1]}</button>`).join('')}</div>` + `<div id="left">${bar(left())}</div>` + [stepRooms, stepQuotes, stepWork, stepBill, stepAgree][s - 1]();
   P.scrollTop = top ? 0 : sc;
 }
@@ -150,7 +150,7 @@ P.addEventListener('input', e => {
   const op = el.closest('[data-op]'), ln = el.closest('[data-ln]'), it = el.closest('[data-it]'), qu = el.closest('[data-q]');
   if (n.startsWith('m_')) { const m = job.mat; if (n === 'm_size') { const z = v.match(/(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/); if (z) { m.tw = +z[1]; m.th = +z[2]; } } else m[n.slice(2)] = num() || m[n.slice(2)]; save(false); const o = matOut(); if ($('#o_p')) $('#o_p').textContent = o.p; if ($('#o_f')) $('#o_f').textContent = o.f; return; }
   if (n.startsWith('plan')) { job.plan[+n[4]] = Math.min(100, num()); save(false); return; }
-  if (it) { const o = r.items[it.dataset.it]; dim(o, n === 'iw' ? 'w' : 'h', .5, n === 'iw' ? 40 : 30); }
+  if (it) { const o = r.items[it.dataset.it]; dim(o, n === 'iw' ? 'w' : 'h', .5, n === 'iw' ? 40 : 30); const T = r.things?.find(t => t.id === o.id); if (T) { T.w = o.w; T.h = Math.min(o.h, r.h); } }
   if (qu) { const x = job.quotes[qu.dataset.q]; if (n === 'qname') x.name = v; if (n === 'qrate') x.rate = num(); if (n === 'basis') x.basis = v; const q = quotes(job); $$('.quo .qo').forEach((e, i) => e.innerHTML = quoOut(q.rows[i], q)); return save(); }
   if (n === 'name') r.name = v.slice(0, 40) || t('hall');
   else if (n === 'l' || n === 'w') { if (dim(r, n, 2, 100)) { view(); V?.measure(null); requestAnimationFrame(() => V?.measure(n === 'l' ? 0 : 1)); } }
@@ -167,13 +167,13 @@ P.addEventListener('click', async e => {
   if ('left' in d) return openLeft(); if ('next1' in d) { const x = left().find(x => !x.done); return x && goItem(x); }
   if (d.step) return setStep(+d.step);
   if (d.room) { ri = +d.room; sel = null; return draw(); }
-  if (d.work) { job.seenwork = 1; r.work[d.work] = !r.work[d.work]; if (d.work === 'wall_tile') r.tileH = r.work.wall_tile ? Math.min(7, r.h) : 0; if (d.work === 'wardrobe' && r.work.wardrobe && !r.items.length) r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw(); }
+  if (d.work) { job.seenwork = 1; r.work[d.work] = !r.work[d.work]; if (d.work === 'wall_tile') r.tileH = r.work.wall_tile ? Math.min(7, r.h) : 0; if (d.work === 'wardrobe' && r.work.wardrobe && !r.items.length) r.items.push({ id: uid(), w: 6, h: 7 }); if (d.work === 'wardrobe') adopt(job); if (!r.work[d.work]) { if (d.work === 'wall_paint') r.col = ['', '', '', '']; const k = { ceiling_paint: 'c', floor_tile: 'f' }[d.work]; if (k && r.tint) r.tint[k] = ''; } if (d.work === 'floor_tile') r.floor = r.work.floor_tile ? r.floor && r.floor !== 'bare' ? r.floor : 'tile' : 'bare'; save(); return draw(); }
   if (d.bid) { job.picked = job.picked === d.bid ? null : d.bid; save(false); return draw(); } if (d.delbid) { job.bids = job.bids.filter(b => b.id !== d.delbid); save(false); return draw(); }
-  if (d.off) { r.off = r.off.includes(d.off) ? r.off.filter(k => k !== d.off) : [...r.off, d.off]; save(); return draw(); }
+  if (d.off) { r.off = r.off.includes(d.off) ? r.off.filter(k => k !== d.off) : [...r.off, d.off]; if (d.off[0] === 'p' && r.off.includes(d.off) && r.col) r.col[+d.off[1]] = ''; save(); return draw(); }
   if (d.rule) { job.rule.deduct = d.rule; save(); return draw(); }
   if (d.delop) { r.openings.splice(+d.delop, 1); save(); return draw(); }
   if (d.delln) { job.bill.lines.splice(+d.delln, 1); save(); return draw(); }
-  if (d.delit) { r.items.splice(+d.delit, 1); save(); return draw(); }
+  if (d.delit) { const [x] = r.items.splice(+d.delit, 1); if (r.things) r.things = r.things.filter(t => t.id !== x.id); save(); return draw(); }
   if (d.delq) { job.quotes.splice(+d.delq, 1); save(); return draw(); }
   if (d.has) { const x = job.quotes[b.closest('[data-q]').dataset.q]; x.has[d.has] = !x.has[d.has]; save(); return draw(); }
   if (d.snag) return act({ type: 'snag_' + d.snag, id: d.id });
@@ -186,7 +186,7 @@ P.addEventListener('click', async e => {
     case 'addroom': job.rooms.push(newRoom(`${t('k5').split('|')[0]} ${job.rooms.length + 1}`)); adopt(job); ri = job.rooms.length - 1; save(); return draw();
     case 'delroom': job.rooms.splice(ri, 1); ri = 0; save(); return draw();
     case 'door': case 'window': r.openings.push({ id: uid(), wall: d.do === 'door' ? 3 : 0, type: d.do, w: d.do === 'door' ? 3 : 4, h: d.do === 'door' ? 7 : 4 }); save(); return draw();
-    case 'ward': r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw();
+    case 'ward': r.items.push({ id: uid(), w: 6, h: 7 }); adopt(job); save(); return draw();
     case 'addquo': job.quotes.push({ id: uid(), name: '', basis: 'measured', rate: 0, has: { putty: true, primer: true, coat2: true, material: true } }); save(); return draw();
     case 'photo': return photoRoom($('#dlg'), o => { const r = room(); for (const k of ['l', 'w', 'h']) if (o[k]) r[k] = o[k]; save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(0)); toast(t('filled')); });
     case 'say': return say($('#say').value);
@@ -259,10 +259,16 @@ $('#jobs').onclick = () => {
     if (b.dataset.open) go(all[b.dataset.open]); else if ('close' in b.dataset) D.close(); else if (b.dataset.rm) { if (b.dataset.sure) { const [x] = all.splice(+b.dataset.rm, 1); mem.set('jobs', all); if (x === job) { job = all[0] || newJob(); ri = 0; draw(true); } $('#jobs').click(); } else { b.dataset.sure = 1; b.textContent = t('del'); b.style.width = 'auto'; b.style.fontSize = '1rem'; b.classList.add('bad'); } } };
   if (!D.open) D.showModal();
 };
-function modes() { $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); $('#shades').innerHTML = `<span>${t('shade')}</span>` + PAINTS.map(c => `<button data-c="${c}" style="background:${c}" aria-pressed="${!!job.preview && job.colour === c}" aria-label="${t('shade')} ${c}"></button>`).join(''); $('#ask').innerHTML = INCHI + `<span>${t('inchi')}</span>`; $('#ask').setAttribute('aria-label', t('inchi')); }
+// one row of shades, for whichever surface is chosen
+let on = 'w'; const SHADES = { ...TINTS, w: ['#f3efe4', ...PAINTS] };
+const shadeNow = r => on === 'w' ? (r.col || []).find(Boolean) || '' : r.tint?.[on], shadeOn = () => ['w', 'c', 'f', ...(room().work.wall_tile ? ['t'] : [])];
+function shades() { const r = room(), L = shadeOn(); if (!L.includes(on)) on = 'w'; $('#shades').innerHTML = `<label class="shw"><span>${t('shade')}</span><select aria-label="${esc(t('shade'))}">${L.map(k => `<option value="${k}" ${k === on ? 'selected' : ''}>${t({ w: 'shW', c: 'shC', f: 'shF', t: 'shT' }[k])}</option>`).join('')}</select></label><i>${SHADES[on].slice(0, 7).map(c => `<button data-c="${c}" style="background:${c}" aria-pressed="${shadeNow(r) === c}" aria-label="${t('shade')} ${c}"></button>`).join('')}</i>`; }
+function shadeTo(k) { on = k; V.look(k); if (V.mode === 'sheet' && innerWidth < 900) $('.sheet').scrollLeft = k === 'c' || k === 'f' ? 1e5 : 0; shades(); }
+function modes() { $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); shades(); $('#ask').innerHTML = INCHI + `<span>${t('inchi')}</span>`; $('#ask').setAttribute('aria-label', t('inchi')); }
 $('#modes').onclick = e => { const m = e.target.dataset?.m; if (!m) return; V.show(m); modes(); };
-$('#shades').onclick = e => { const c = e.target.dataset?.c; if (!c) return; job.preview = !(job.preview && job.colour === c); job.colour = c; save(false); view(); modes(); };
-V = new RoomView($('#box'), { pick: k => { const r = room(), ids = chk.surfaces.filter(s => s.room === r.id), s = k[0] === 'w' ? ids.find(s => s.wall === +k[1]) : ids.find(s => (k === 'c' ? ':c' : ':f') === s.id.slice(-2)); if (!s) return; sel = s.id; V.measure(null); if (s.wall !== null) requestAnimationFrame(() => V.measure(s.wall)); view(); $('#s-' + CSS.escape(s.id.replace(':', '-')))?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); window.naapV = V;
+$('#shades').onchange = e => shadeTo(e.target.value);
+$('#shades').onclick = e => { const c = e.target.dataset?.c; if (!c) return; const r = room(), v = shadeNow(r) === c ? '' : c; if (on === 'w') r.col = [0, 1, 2, 3].map(i => r.off?.includes('p' + i) ? '' : v); else { r.tint = { ...r.tint, [on]: v }; if (on === 'f' && v && floorOf(r) === 'bare') r.floor = 'tile'; } save(); view(); shades(); };
+V = new RoomView($('#box'), { pick: k => { shadeTo(k[0]); const r = room(), ids = chk.surfaces.filter(s => s.room === r.id), s = k[0] === 'w' ? ids.find(s => s.wall === +k[1]) : ids.find(s => (k === 'c' ? ':c' : ':f') === s.id.slice(-2)); if (!s) return; sel = s.id; V.measure(null); if (s.wall !== null) requestAnimationFrame(() => V.measure(s.wall)); view(); $('#s-' + CSS.escape(s.id.replace(':', '-')))?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); window.naapV = V;
 $('#ask').onclick = () => chat($('#chat'), () => ({ job, chk: check(job), quotes: quotes(job), p: progress(job), litres: litresText, boxes: boxText }));
 // a short guide for each step, one for a first visit, and one that walks a whole job
 const G = { 1: [['#box', 'tr1'], ['.say', 'tq1'], ['.chips:has([data-work])', 'tq2']], 2: [['.quo', 'tq3'], ['.quo .chips', 'tq4']], 3: [['[data-do=link], .share', 'tq5'], ['.stepsr', 'tq6'], ['#snags', 'snagL']], 4: [['#paste', 'tq7'], ['.plate', 'tq8']], 5: [['.surf', 'tq9'], ['#paybox', 'tq10']] };

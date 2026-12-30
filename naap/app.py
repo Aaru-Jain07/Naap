@@ -64,6 +64,8 @@ def clean(d):
         room['type'] = r.get('type') if re.fullmatch(r'[a-z]{3,10}', str(r.get('type') or '')) else 'hall'
         room['floor'] = r.get('floor') if re.fullmatch(r'[a-z]{3,8}', str(r.get('floor') or '')) else ''
         room['col'] = [c if re.fullmatch(r'#[0-9a-f]{6}', str(c or '')) else '' for c in ((r.get('col') or []) + [''] * 4)[:4]]
+        tint = r.get('tint') or {}
+        room['tint'] = {k: tint[k] for k in ('c', 'f', 't') if re.fullmatch(r'#[0-9a-f]{6}', str(tint.get(k) or ''))}  # ceiling, floor, wall tiles
         room['px'], room['py'] = n(r.get('px') or 0, -500, 500, 'Position'), n(r.get('py') or 0, -500, 500, 'Position')
         room['things'] = []
         for t in (r.get('things') or [])[:60]:
