@@ -1,3 +1,4 @@
+import { nav } from './nav.js';
 import { $, $$, LOGO, api, area, copy, esc, feet, ftText, mem, money, pack, toast, uid, unpack } from './ui.js';
 import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, boxes, check, lineArea, material, progress, quotes } from './measure.js';
@@ -273,3 +274,4 @@ langBar($('#lang'), () => { draw(); modes(); });
 reply(); draw(true); quoteIn(); modes(); addEventListener('hashchange', () => { reply(); quoteIn(); draw(); });
 N = bell('owner', live, pull); draw(); poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
 if (qs.get('demo')) setTimeout(demo, 700); else greet();
+nav('/');

@@ -1,4 +1,5 @@
 // The house designer: every room, every wall and every thing in it, in the owner's hands.
+import { nav } from './nav.js';
 import { $, $$, LOGO, api, area, esc, feet, ftText, mem, toast, uid } from './ui.js';
 import { apply, langBar, speech, t } from './i18n.js';
 import './words-home.js';
@@ -171,3 +172,4 @@ langBar($('#lang'), () => { talkBar(); shelf(); show(); modes(); tab(document.bo
 H = new House3D($('#box'), { label: r => `${esc(r.name)}<small>${ftText(r.l)} × ${ftText(r.w)}</small>`, pick, move: r => { clearTimeout(H.mv); H.mv = setTimeout(faults, 60); H.set(job.rooms); }, drop: r => { if (r) { mirror(job.rooms); } done(); }, enter: id => { rid = id; sel = {}; H.sel = { room: id }; inspect(true); chips(); where(); } }); window.naapH = H;
 talkBar(); tab('shelf'); shelf(); H.show('model'); show(); H.fit(); modes(); H.icons(Object.keys(THINGS), (k, u) => { icons[k] = u; for (const e of $$(`[data-i="${k}"]`)) e.src = u; });
 if (qs.get('say')) { $('#say').value = qs.get('say').slice(0, 1500); tell($('#say').value); } else if (!job.rooms.length) homes(); else { hint(t('vh_model' + (matchMedia('(hover:none)').matches ? 'T' : ''))); if (fresh('design')) setTimeout(() => !$('#dlg').open && tour('design', steps), 900); }
+nav('/', () => { keep(); return false; }); addEventListener('pagehide', () => { if (JSON.stringify(job.rooms) === last && past.length) keep(); });

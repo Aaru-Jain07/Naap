@@ -1,4 +1,5 @@
 // The contractor's side: every job in one place, what needs him today, and quotes from his own rates.
+import { nav } from './nav.js';
 import { $, LOGO, api, area, copy, esc, feet, ftText, mem, money, pack, toast, uid, unpack } from './ui.js';
 import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, check, total } from './measure.js';
@@ -65,3 +66,4 @@ const quoteG = () => mq.ask ? tour('worka', [{ at: '#mq [name=me_name]', k: 'wa1
 const jobsG = () => tour('work', [{ at: '#nums', k: 'td1' }, { at: '#needs', k: 'td2' }, { at: '.jcard', k: 'wj1' }, { at: '[name=link]', k: 'wj2' }, { at: '.whead [data-new]', k: 'td3' }]); const guide = () => mq ? quoteG() : jobsG();
 $('#help').textContent = '?'; $('#help').onclick = guide; langBar($('#lang'), () => { $('#help').setAttribute('aria-label', t('tour')); draw(); });
 load().then(() => { if (!demo) { N0 = bell('contractor', () => list.map(l => ({ token: l.token, name: title(l.job), url: '/c#' + l.token, log: l.job.log || [] })), load); draw(); } if (fresh(mq ? mq.ask ? 'worka' : 'workq' : 'work')) setTimeout(guide, 500); }); if (!demo) setInterval(() => { if (!document.hidden && !W.contains(document.activeElement)) load(); }, 8000);
+nav('/', () => { if (!mq) return false; mq = null; history.replaceState(null, '', '/work' + (demo ? '?sample=1' : '')); draw(); return true; });

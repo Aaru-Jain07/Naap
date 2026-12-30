@@ -1,3 +1,4 @@
+import { nav } from './nav.js';
 import { $, LOGO, area, money } from './ui.js';
 import { LANGS, apply, lang, langBar, setLang, speech, t } from './i18n.js';
 import { boxes, check, lineArea, material, progress, quotes, r1, wall } from './measure.js';
@@ -50,3 +51,4 @@ function rest() {
 $('#lsc').onclick = e => { if (e.target.matches('.chip')) location.href = '/design?say=' + encodeURIComponent(e.target.textContent); }; $('#lmic').onclick = () => { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return $('#ls').focus(); const m = new R(); m.lang = speech(); m.interimResults = true; $('#lmic').classList.add('on'); m.onresult = v => { $('#ls').value = [...v.results].map(r => r[0].transcript).join(' '); if (v.results[v.results.length - 1].isFinal) $('#saybox').requestSubmit(); }; m.onend = m.onerror = () => $('#lmic').classList.remove('on'); m.start(); };
 $('#bot').innerHTML = INCHI; $('#langs').onclick = e => { const b = e.target.closest('button'); if (b) setLang(b.dataset.l); }; rest();
 langBar($('#lang'), () => { act = -1; scroll(); slide(); rest(); });
+nav('');

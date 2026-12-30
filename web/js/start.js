@@ -1,4 +1,5 @@
 // Questions first: one at a time, then an answer, then the full job is already filled in.
+import { nav } from './nav.js';
 import { $, LOGO, api, area, esc, feet, ftText, mem, money, toast, uid } from './ui.js';
 import { apply, langBar, speak, speech, t } from './i18n.js';
 import { KINDS, boxes, check, material, quotes, total } from './measure.js';
@@ -54,3 +55,4 @@ Q.addEventListener('input', e => { const n = e.target.name, v = e.target.value; 
 async function fill(text) { if (!text.trim()) return $('#say').focus(); try { const o = await api('/room', { text }); if (!o.l && !o.h && o.doors == null && o.windows == null) return toast(t('noroom')); for (const k of ['l', 'w', 'h']) if (o[k]) a[k] = o[k]; if (o.doors != null) a.doors = o.doors; if (o.windows != null) a.windows = o.windows; if (o.name) a.name = { Hall: t('hall'), Bedroom: t('bedroom') }[o.name] || o.name; draw(); toast(t('filled')); } catch (e) { toast(e.offline ? t('offline') : e.message); } }
 function mic(b) { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return toast(t('nomic')); const m = new R(); m.lang = speech(); b.disabled = true; toast(t('listening')); m.onresult = e => { const x = e.results[0][0].transcript; $('#say').value = x; fill(x); }; m.onerror = () => toast(t('nomic')); m.onend = () => b.disabled = false; m.start(); }
 langBar($('#lang'), draw); draw();
+nav('/', () => { if (!hist.length) return false; at = hist.pop(); draw(); return true; });

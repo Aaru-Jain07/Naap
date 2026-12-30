@@ -1,3 +1,4 @@
+import { nav } from './nav.js';
 import { $, LOGO, api, area, copy, esc, mem, money, pack, toast, uid, unpack } from './ui.js';
 import { apply, langBar, t } from './i18n.js';
 import { fresh, tour } from './tour.js';
@@ -51,3 +52,4 @@ langBar($('#lang'), draw);
   if (token) { const pull = async () => { if (document.hidden) return; try { const r = await api('/jobs/' + token); if (r.job.v !== job.v) { job = r.job; ri = Math.min(ri, job.rooms.length - 1); draw(); N.tick(); } } catch { /* tries again */ } }; N = bell('contractor', () => [{ token, name: job.title && job.title !== 'Home work' ? job.title : job.rooms.map(r => r.name).slice(0, 3).join(', '), url: '/c#' + token, log: job.log || [] }], pull); draw(); setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); }
   V = new RoomView($('#box'), { pick: k => { V.measure(null); if (k[0] === 'w') requestAnimationFrame(() => V.measure(+k[1])); } }); window.naapV = V; const md = () => $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); md(); $('#modes').onclick = e => { const m = e.target.dataset?.m; if (m) { V.show(m); md(); } }; view();
 })().catch(e => console.warn(e));
+nav(new URLSearchParams(location.search).has('demo') ? '/work?sample=1' : '/work');

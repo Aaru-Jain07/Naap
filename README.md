@@ -63,6 +63,8 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 
 **Each side is told when the other does something:** a coat finished, a wall agreed, extra work asked, a payment sent or received. The bell shows it while Naap is open, and a notification comes when it is closed. Tapping it opens that job. The push itself is empty: the browser fetches the news with the private link, so Google or Mozilla never see what the job says.
 
+Every page has a back button beside the name and one menu that reaches the rest.
+
 Everything is in English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil and Telugu. **What is left** shows a different list for each way in: planning, a quote in hand, work going on, a bill to check, or designing. It is worked out from the job, and a guide walks through only what is still to do. The **?** button also explains the page, read aloud if you want. Every step goes into a record where each entry carries the code of the one before it.
 
 ## How it works

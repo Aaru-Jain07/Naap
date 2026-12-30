@@ -26,3 +26,4 @@
 .sayh{background:var(--tape);color:var(--tapeink);margin:.2rem 0 1rem;border-radius:9px;padding:.8rem .9rem}.sayh b{display:block;margin-bottom:.4rem}.sayh div{display:flex;gap:.4rem}.sayh input{flex:1;min-width:0;border:0;border-radius:var(--r);padding:.3em .7em .1em;background:var(--field)}.sayh .btn{background:var(--ink);color:var(--card)}
 .dview:has(.pad:not([hidden])) .hint{top:8rem}
 @media(max-width:900px){.talkb{top:3.55rem;width:calc(100% - 1rem)}.talkb input:not([type=file]){min-height:40px;font-size:1rem}.talkb>button,.talkb>label{width:40px;height:40px}.talkb .go1{padding-inline:.7em}.told{top:7rem;left:.5rem;max-height:calc(100% - 7.6rem);padding:.6rem .8rem}}
+@media(max-width:900px){.dz .bar .logo{display:none}.dz .bar #back{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;display:block;line-height:2}.dz .bar{gap:.35rem}.dz .bar .lang{margin-left:auto}}@media(max-width:480px){.lang select{max-width:6.1rem;padding-inline:.45em .1em}}

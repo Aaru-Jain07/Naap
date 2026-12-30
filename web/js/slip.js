@@ -1,3 +1,4 @@
+import { nav } from './nav.js';
 import { $, LOGO, area, esc, mem, money } from './ui.js';
 import { apply, langBar, t } from './i18n.js';
 import { check, formula, surfName, unit } from './shared.js';
@@ -11,3 +12,4 @@ function draw() {
   <div class="sig"><span>${t('owner')}</span><span>${t('he')}</span></div>`;
 }
 langBar($('#lang'), draw); draw();
+nav('/app');
