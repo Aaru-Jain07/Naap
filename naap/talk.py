@@ -338,6 +338,8 @@ def fit(steps, wish, style):
         if w.get('l') and w.get('w'):
             if (r.get('l'), r.get('w')) != (w['l'], w['w']) and (r.get('l'), r.get('w')) != (w['w'], w['l']):
                 r['l'], r['w'] = w['l'], w['w']
+        if w.get('h'):
+            r['h'] = w['h']
         for k in ('color', 'floor', 'x', 'y'):
             if w.get(k) is not None and w.get(k) != '' and r.get(k) in (None, ''):
                 r[k] = w[k]

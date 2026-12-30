@@ -162,3 +162,12 @@ We used Claude (Anthropic) to write much of the code and the words. The room pic
 Third-party parts are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 **Team Mariners:** Aaradhya Jain, Aaditya Kore, Vivan Chheda, Vivaan Bhimani
+
+## Room size from one photo
+
+Stand in a corner, phone upright at eye level, far corner, floor and ceiling in view. A depth model (Depth Anything V2 Small) runs inside the browser and gives the room's shape; the height the phone was held at gives the scale; a plain box room is then fitted to the edges (`web/js/size-core.js`, tested by `tests/size.mjs`).
+
+- Tested on 12 computer-made room photos with known sizes: 6 to 7 were clear enough to answer, mostly within 10%, worst about 15%. The others hid the floor or the corner and were refused. It has not been measured on real homes yet.
+- Photos sent through WhatsApp lose their lens data, so the answer is rougher and the screen says so.
+- A typed size always wins, and the bill should use a tape.
+

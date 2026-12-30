@@ -169,3 +169,5 @@ dialog:has(.adv){width:min(640px,94vw)}.adv h3{margin:1.1rem 0 .5rem}.adr{margin
 .look1{margin-top:.8rem}.seen{background:var(--field);border-radius:8px;padding:.6rem .8rem;margin-top:.6rem}.seen p{margin:.15rem 0;line-height:1.4}.seen em{font-style:normal;color:var(--soft)}.msgs p.wait{opacity:.55}
 @media(max-width:480px){.prow{grid-template-columns:1fr 6rem}.prow .chip{grid-column:1/3}}
 .deal textarea,.look1 textarea{min-height:66px}
+
+.how{background:var(--field);border-radius:10px;padding:.2rem 1rem .9rem;margin:0 0 1rem}.how summary{cursor:pointer;font-weight:700;padding:.65rem 0;min-height:44px}.how>div{display:grid;grid-template-columns:minmax(150px,230px) 1fr;gap:1rem;align-items:center;margin-bottom:.7rem}.how svg{width:100%;height:auto}.how ol{margin:0;padding-left:1.3rem;list-style:decimal}.how li{margin:.25rem 0;line-height:1.4}.how .f{max-width:20rem}.szn{grid-column:1/-1;margin:0;line-height:1.4;color:var(--soft)}.szn.no{color:#9c3d22;font-weight:600}.szone{border-bottom:1.5px solid var(--line);padding-bottom:1rem;margin-bottom:1rem}@media(max-width:560px){.how>div{grid-template-columns:1fr}.how svg{max-width:220px;margin:auto}}
