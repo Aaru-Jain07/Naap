@@ -7,8 +7,13 @@ HOLD_SHARE = 0.20     # more than this share of the bill in doubt: hold
 
 KINDS = {
     'wall_paint': 'Wall paint', 'ceiling_paint': 'Ceiling paint',
-    'floor_tile': 'Floor tiles', 'wall_tile': 'Wall tiles', 'other': 'Other work',
+    'floor_tile': 'Floor tiles or marble', 'wall_tile': 'Wall tiles', 'false_ceiling': 'False ceiling',
+    'waterproof': 'Waterproofing', 'skirting': 'Skirting', 'wardrobe': 'Wardrobe', 'other': 'Other work',
 }
+AREAS = [k for k in KINDS if k != 'other']
+STAGES = {'wall_paint': ['putty', 'primer', 'coat1', 'coat2'], 'ceiling_paint': ['primer', 'coat1', 'coat2'],
+          'floor_tile': ['laid', 'grout'], 'wall_tile': ['laid', 'grout'], 'false_ceiling': ['frame', 'board', 'finish'],
+          'waterproof': ['coat1', 'coat2', 'tested'], 'skirting': ['laid'], 'wardrobe': ['frame', 'finish']}
 
 
 def r1(x):
@@ -63,6 +68,16 @@ def surfaces(job, deduct=None):
             rows.append(('c', 'ceiling_paint', None, flat))
         if work.get('floor_tile'):
             rows.append(('f', 'floor_tile', None, flat))
+        if work.get('false_ceiling'):
+            rows.append(('x', 'false_ceiling', None, flat))
+        around = 2 * (room['l'] + room['w']) - sum(o['w'] for o in room.get('openings', []) if o['type'] == 'door')
+        if work.get('waterproof'):
+            rows.append(('d', 'waterproof', None, flat + max(0.0, around) * (room.get('proofH') or 1)))
+        if work.get('skirting'):
+            rows.append(('s', 'skirting', None, max(0.0, around)))
+        front = sum(i['w'] * i['h'] for i in room.get('items', []))
+        if work.get('wardrobe') and front > 0:
+            rows.append(('r', 'wardrobe', None, front))
         for key, kind, i, area in rows:
             sid = room['id'] + ':' + key
             a = ans.get(sid) or {}
@@ -102,10 +117,12 @@ def explain(job, kind, qty):
         taller = {**job, 'rooms': [{**r, 'h': r['h'] + 1} for r in job.get('rooms', [])]}
         cand += [('foot', line_area(taller, kind, True, False)), ('foot_openings', line_area(taller, kind, False, False))]
         cand += [('thumb35', ceil * 3.5), ('thumb4', ceil * 4)]
-    if kind in ('floor_tile', 'wall_tile'):
+    if kind in ('floor_tile', 'wall_tile', 'skirting', 'false_ceiling'):
         cand += [('waste10', net * 1.10), ('waste15', net * 1.15)]
-    if kind in ('wall_paint', 'ceiling_paint'):
+    if kind in ('wall_paint', 'ceiling_paint', 'waterproof'):
         cand.append(('coats', net * 2))
+    if kind == 'wardrobe':
+        cand.append(('bothsides', net * 2))
     best = None
     for name, area in cand:
         if area <= 0:
@@ -162,7 +179,7 @@ def check(job):
             billed += e['amount']
             sure += e['amount']
     billed, sure = r0(billed), r0(sure)
-    paid = r0(bill.get('paid') or 0)
+    paid = r0((bill.get('paid') or 0) + sum(p['amount'] for p in job.get('payments', []) if p['state'] != 'no'))
     doubt = max(0, billed - sure)
     stated = bill.get('total')
     own = sum(l.get('amount') or 0 for l in bill.get('lines', []))
@@ -182,3 +199,44 @@ def check(job):
     return {'surfaces': surf, 'lines': lines, 'billed': billed, 'sure': sure, 'doubt': doubt, 'paid': paid,
             'now': max(0, sure - paid), 'overpaid': max(0, paid - billed), 'addup': addup,
             'verdict': verdict, 'agreed': done, 'count': len(surf), 'all': bool(surf) and done == len(surf)}
+
+
+def quotes(job):
+    """Puts every quote on the same measured area, so they can be compared."""
+    walls, ceil = total(job, 'wall_paint'), total(job, 'ceiling_paint')
+    carpet = sum(r['l'] * r['w'] for r in job.get('rooms', []))
+    area, out = walls + ceil, []
+    for q in job.get('quotes', []):
+        base = {'measured': area, 'carpet': carpet, 'lump': 1}[q['basis']]
+        cost = r0(base * q['rate'])
+        miss = [k for k in ('putty', 'primer', 'coat2', 'material') if not q['has'].get(k)]
+        out.append({'id': q['id'], 'total': cost, 'per': r1(cost / area) if area else 0, 'missing': miss, 'area': r1(base) if q['basis'] != 'lump' else None})
+    full = [o for o in out if o['total'] and not o['missing']]
+    priced = [o for o in out if o['total']]
+    best = min(full or priced, key=lambda o: o['total'], default=None)
+    return {'area': r1(area), 'carpet': r1(carpet), 'rows': out, 'best': best['id'] if best and len(priced) > 1 else None, 'like': len(full) == len(priced)}
+
+
+def material(area, coats, cover, waste=5):
+    """Litres of paint: area x coats / what one litre covers in one coat, as printed on the tin."""
+    if not area or not cover:
+        return 0
+    return r1(area * coats * (1 + waste / 100) / cover)
+
+
+def boxes(area, tw, th, per, waste=10):
+    """Tiles (in inches) and boxes for an area."""
+    one = tw * th / 144
+    if not area or not one or not per:
+        return {'tiles': 0, 'boxes': 0}
+    n = -int(-(area * (1 + waste / 100) / one - 1e-9) // 1)
+    return {'tiles': n, 'boxes': -int(-n // per)}
+
+
+def progress(job):
+    done = want = 0
+    for s in surfaces(job):
+        st = STAGES[s['kind']]
+        want += len(st)
+        done += sum(1 for k in st if k in job.get('done', {}).get(s['id'], {}))
+    return {'done': done, 'want': want}

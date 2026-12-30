@@ -56,8 +56,10 @@ def clean(d):
         room = {'id': ident(r.get('id')), 'name': s(r.get('name'), 40) or 'Room',
                 'l': n(r.get('l'), 2, 100, 'Length'), 'w': n(r.get('w'), 2, 100, 'Width'), 'h': n(r.get('h'), 5, 30, 'Height'),
                 'tileH': n(r.get('tileH') or 0, 0, 30, 'Tile height'),
-                'work': {k: bool((r.get('work') or {}).get(k)) for k in ('wall_paint', 'ceiling_paint', 'floor_tile', 'wall_tile')},
-                'openings': []}
+                'proofH': n(r.get('proofH') or 1, 0.5, 30, 'Waterproofing height'),
+                'work': {k: bool((r.get('work') or {}).get(k)) for k in measure.AREAS}, 'openings': [], 'items': []}
+        for i in (r.get('items') or [])[:8]:
+            room['items'].append({'id': ident(i.get('id')), 'w': n(i.get('w'), 0.5, 40, 'Wardrobe width'), 'h': n(i.get('h'), 0.5, 30, 'Wardrobe height')})
         for o in (r.get('openings') or [])[:24]:
             wi = o.get('wall')
             if wi not in (0, 1, 2, 3):
@@ -77,7 +79,13 @@ def clean(d):
                       'qty': n(l.get('qty') or 0, 0, 1e6, 'Area'), 'rate': n(l.get('rate') or 0, 0, 1e5, 'Rate'),
                       'amount': n(l.get('amount') or 0, 0, 1e8, 'Amount'), 'ok': bool(l.get('ok'))})
     rule = (d.get('rule') or {}).get('deduct')
-    return {'title': s(d.get('title'), 60) or 'Home work', 'rooms': rooms,
+    quo = []
+    for q in (d.get('quotes') or [])[:8]:
+        if q.get('basis') not in ('measured', 'carpet', 'lump'):
+            raise Bad(400, 'Bad quote')
+        quo.append({'id': ident(q.get('id')), 'name': s(q.get('name'), 40), 'basis': q['basis'], 'rate': n(q.get('rate') or 0, 0, 1e8, 'Quote'),
+                    'has': {k: bool((q.get('has') or {}).get(k)) for k in ('putty', 'primer', 'coat2', 'material')}})
+    return {'title': s(d.get('title'), 60) or 'Home work', 'rooms': rooms, 'quotes': quo,
             'rule': {'deduct': rule if rule in ('yes', 'no', 'unsaid') else 'unsaid'},
             'bill': {'lines': lines, 'total': n(b.get('total') or 0, 0, 1e8, 'Total'), 'paid': n(b.get('paid') or 0, 0, 1e8, 'Paid')}}
 
@@ -109,7 +117,9 @@ def log(job, by, what, **data):
 
 
 def view(job, role):
-    out = {k: job[k] for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v')}
+    out = {k: job.get(k) for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v', 'done', 'payments', 'upi')}
+    if role == 'owner':          # the other quotes are the owner's own business
+        out['quotes'] = job.get('quotes', [])
     return {'role': role, 'job': out, 'check': measure.check(job), 'sealed': seal(job)}
 
 
@@ -130,6 +140,8 @@ def change(token, fn):
     for i in range(8):
         ref, raw = load(token)
         job = json.loads(raw)
+        for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', [])):
+            job.setdefault(k, v)
         fn(job, ref['role'])
         if len(job['log']) > 400:
             raise Bad(400, 'This job is full')
@@ -144,7 +156,7 @@ def create(d):
     job = clean(d)
     if not job['rooms']:
         raise Bad(400, 'Add a room first')
-    job.update(answers={}, extras=[], log=[], v=1)
+    job.update(answers={}, extras=[], log=[], v=1, done={}, payments=[], upi='')
     log(job, 'owner', 'made', rooms=len(job['rooms']), billed=measure.check(job)['billed'])
     jid, own, con = secrets.token_hex(12), secrets.token_urlsafe(18), secrets.token_urlsafe(18)
     st = store()
@@ -166,6 +178,8 @@ def update(token, d):
         job.update(new)
         after = {x['id']: x['area'] for x in measure.surfaces(job)}
         gone = [k for k in job['answers'] if after.get(k) != before.get(k)]
+        for k in [k for k in job['done'] if k not in after]:
+            del job['done'][k]
         for k in gone:
             del job['answers'][k]
         log(job, 'owner', 'changed', asked_again=len(gone))
@@ -173,7 +187,13 @@ def update(token, d):
 
 
 def act(token, d):
-    t = d.get('type')
+    t, photo = d.get('type'), None
+    if t == 'done' and d.get('photo'):
+        if not re.fullmatch(r'data:image/jpeg;base64,[A-Za-z0-9+/=]{100,160000}', str(d['photo'])):
+            raise Bad(400, 'That photo is too big')
+        ref, _ = load(token)
+        photo = secrets.token_hex(6)
+        store().swap('p:%s:%s' % (ref['job'], photo), None, d['photo'])
 
     def fn(job, role):
         surf = {x['id']: x for x in measure.surfaces(job)}
@@ -217,6 +237,34 @@ def act(token, d):
                 raise Bad(400, 'The other side has to answer this')
             e['state'] = 'yes' if d.get('yes') else 'no'
             log(job, role, 'extra_' + e['state'], label=e['label'], amount=e['amount'])
+        elif t == 'done':
+            i, stage = d.get('surface'), d.get('stage')
+            if role != 'contractor' or i not in surf or stage not in measure.STAGES[surf[i]['kind']]:
+                raise Bad(400, 'That step is not in this job')
+            if d.get('undo'):
+                job['done'].get(i, {}).pop(stage, None)
+                log(job, role, 'undone', surface=i, stage=stage)
+            else:
+                job['done'].setdefault(i, {})[stage] = {'at': now(), 'photo': photo}
+                log(job, role, 'did', surface=i, stage=stage, photo=hashlib.sha256(d['photo'].encode()).hexdigest()[:16] if photo else '')
+        elif t == 'upi':
+            u = str(d.get('upi') or '').strip()
+            if role != 'contractor' or (u and not re.fullmatch(r'[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,31}', u)):
+                raise Bad(400, 'That does not look like a UPI ID')
+            job['upi'] = u
+            log(job, role, 'upi', upi=u)
+        elif t == 'pay':
+            if role != 'owner' or len(job['payments']) >= 40:
+                raise Bad(400, 'Only the owner can add a payment')
+            p = {'id': secrets.token_hex(3), 'label': s(d.get('label'), 60), 'amount': n(d.get('amount'), 1, 1e8, 'Amount'), 'state': 'sent', 'at': now()}
+            job['payments'].append(p)
+            log(job, role, 'paid', amount=p['amount'], label=p['label'])
+        elif t == 'got':
+            p = next((x for x in job['payments'] if x['id'] == d.get('id')), None)
+            if role != 'contractor' or not p or p['state'] != 'sent':
+                raise Bad(400, 'Only the contractor can confirm this')
+            p['state'] = 'got' if d.get('yes') else 'no'
+            log(job, role, 'got' if d.get('yes') else 'notgot', amount=p['amount'])
         else:
             raise Bad(400, 'Unknown action')
     return change(token, fn)
@@ -279,11 +327,24 @@ def handle(method, path, body, ip='local'):
         if path == '/api/jobs' and method == 'POST':
             limit(ip, 'make', 30, 3600)
             return 201, create(d)
+        if path == '/api/room' and method == 'POST':
+            limit(ip, 'read', 40, 60)
+            return 200, billmod.read_room(str(d.get('text') or ''))
+        m = re.fullmatch(r'/api/jobs/([A-Za-z0-9_-]+)/photo/([a-f0-9]{12})', path)
+        if m and method == 'GET':
+            ref, _ = load(m.group(1))
+            raw = store().get('p:%s:%s' % (ref['job'], m.group(2)))
+            if not raw:
+                raise Bad(404, 'Photo not found')
+            return 200, {'photo': raw}
         m = re.fullmatch(r'/api/jobs/([A-Za-z0-9_-]+)(/act)?', path)
         if m:
             if method == 'GET' and not m.group(2):
                 ref, raw = load(m.group(1))
-                return 200, view(json.loads(raw), ref['role'])
+                job = json.loads(raw)
+                for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', [])):
+                    job.setdefault(k, v)
+                return 200, view(job, ref['role'])
             limit(ip, 'edit', 240, 60)
             if method == 'PUT' and not m.group(2):
                 return 200, update(m.group(1), d)

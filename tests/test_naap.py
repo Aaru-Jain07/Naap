@@ -48,7 +48,28 @@ class Rules(unittest.TestCase):
     def test_other_work_needs_a_yes(self):
         l = line('other', 0, 0, 1500); self.assertEqual(measure.check(job([l]))['doubt'], 1500)
 
+    def test_other_measured_work(self):
+        r = room(work={k: True for k in ('waterproof', 'skirting', 'wardrobe', 'false_ceiling')}, proofH=2, items=[{'id': 'a', 'w': 6, 'h': 7}])
+        a = {x['kind']: x['area'] for x in measure.surfaces(job(rooms=[r]))}
+        self.assertEqual(a, {'false_ceiling': 180, 'waterproof': 180 + 51 * 2, 'skirting': 51, 'wardrobe': 42})
+    def test_quotes_on_the_same_area(self):   # 487 measured, 180 carpet
+        has = dict(putty=True, primer=True, coat2=True, material=True); j = job(); j['quotes'] = [dict(id='a', basis='measured', rate=24, has=has), dict(id='b', basis='carpet', rate=60, has=has), dict(id='c', basis='lump', rate=9000, has={**has, 'putty': False})]
+        q = measure.quotes(j); self.assertEqual([r['total'] for r in q['rows']], [11688, 10800, 9000]); self.assertEqual((q['best'], q['like'], q['rows'][2]['missing']), ('b', False, ['putty']))
+    def test_material(self):
+        self.assertEqual(measure.material(463, 2, 130), 7.5); self.assertEqual(measure.boxes(168, 24, 24, 4), {'tiles': 47, 'boxes': 12})
+    def test_payments_count_as_paid(self):
+        j = job([line()]); j['payments'] = [{'amount': 3000, 'state': 'sent'}, {'amount': 500, 'state': 'no'}]; self.assertEqual(measure.check(j)['now'], 6740)
+
 class Bills(unittest.TestCase):
+    def test_room_from_a_sentence(self):
+        f = lambda t: {k: v for k, v in bill.read_room(t).items() if v is not None}
+        self.assertEqual(f('Hall 14 by 12, height 10, ek darwaza do khidki'), dict(name='Hall', l=14, w=12, h=10, doors=1, windows=2))
+        self.assertEqual(f('bedroom barah by das feet unchai 9'), dict(name='Bedroom', l=12, w=10, h=9))
+        self.assertEqual(f('हॉल चौदह गुणा बारह ऊंचाई दस एक दरवाजा दो खिड़की'), dict(name='Hall', l=14, w=12, h=10, doors=1, windows=2))
+        self.assertEqual(f('kitchen 10 x 8 x 9.5'), dict(name='Kitchen', l=10, w=8, h=9.5)); self.assertEqual(f('sadhe 12 by 10'), dict(l=12.5, w=10)); self.assertEqual(f('hall 9000 by 2'), dict(name='Hall')); self.assertEqual(f('hello'), {})
+    def test_reads_other_work(self):
+        o = bill.read_text('False ceiling 168 sqft @ 85 = 14280\nSkirting 49 rft @ 30 = 1470\nWardrobe 42 sqft @ 1450 = 60900\nBathroom waterproofing 90 sft @ 55')['lines']
+        self.assertEqual([(l['kind'], l['qty'], l['amount']) for l in o], [('false_ceiling', 168, 14280), ('skirting', 49, 1470), ('wardrobe', 42, 60900), ('waterproof', 90, 4950)])
     def test_reads_a_normal_bill(self):
         o = bill.read_text('Date: 12/11/2026\n1. Wall painting 1,850 sqft @ 22 = 40,700\n2. Ceiling 480 sq.ft x 18 = 8640\nDoor polish Rs 3500\nTotal 52,840/-\nAdvance paid 20000')
         self.assertEqual([(l['kind'], l['qty'], l['rate'], l['amount']) for l in o['lines']], [('wall_paint', 1850, 22, 40700), ('ceiling_paint', 480, 18, 8640), ('other', None, None, 3500)])
@@ -78,6 +99,20 @@ class Api(unittest.TestCase):
         c, v = call('PUT', own, {**j, 'v': j['v']}); self.assertEqual(c, 409)
         j['v'] = call('GET', own)[1]['job']['v']; c, v = call('PUT', own, j)
         self.assertEqual(sorted(v['job']['answers']), ['r1:p1', 'r1:p3'])   # only changed walls are asked again
+    def test_work_and_payment(self):
+        o = self.make(); own, con = '/api/jobs/' + o['owner'], '/api/jobs/' + o['contractor']; pic = 'data:image/jpeg;base64,' + 'A' * 400
+        c, v = call('POST', con + '/act', {'type': 'done', 'surface': 'r1:p0', 'stage': 'putty', 'photo': pic}); self.assertEqual(c, 200)
+        ph = v['job']['done']['r1:p0']['putty']['photo']; self.assertEqual(call('GET', own + '/photo/' + ph)[1]['photo'], pic)
+        self.assertEqual(call('GET', '/api/jobs/' + self.make()['owner'] + '/photo/' + ph)[0], 404)      # another job cannot open it
+        self.assertEqual(call('POST', own + '/act', {'type': 'done', 'surface': 'r1:p0', 'stage': 'primer'})[0], 400)
+        self.assertEqual(call('POST', con + '/act', {'type': 'done', 'surface': 'r1:p0', 'stage': 'laid'})[0], 400)
+        self.assertEqual(call('POST', con + '/act', {'type': 'upi', 'upi': 'x y@z'})[0], 400); self.assertEqual(call('POST', con + '/act', {'type': 'upi', 'upi': 'ramesh.paint@okaxis'})[0], 200)
+        c, v = call('POST', own + '/act', {'type': 'pay', 'label': 'Advance', 'amount': 3000}); i = v['job']['payments'][0]['id']; self.assertEqual(v['check']['paid'], 3000)
+        self.assertEqual(call('POST', own + '/act', {'type': 'got', 'id': i, 'yes': True})[0], 400)
+        c, v = call('POST', con + '/act', {'type': 'got', 'id': i, 'yes': False}); self.assertEqual((v['check']['paid'], v['sealed']), (0, True))
+    def test_quotes_stay_private(self):
+        c, o = call('POST', '/api/jobs', {**job(), 'quotes': [dict(id='a', name='Other painter', basis='lump', rate=9000, has={})]})
+        self.assertEqual(len(o['job']['quotes']), 1); self.assertNotIn('quotes', call('GET', '/api/jobs/' + o['contractor'])[1]['job'])
     def test_roles(self):
         o = self.make(); con, own = '/api/jobs/' + o['contractor'], '/api/jobs/' + o['owner']
         self.assertEqual(call('PUT', con, {**job(), 'v': 1})[0], 403)
@@ -103,7 +138,7 @@ class Parity(unittest.TestCase):
         rnd, jobs = random.Random(7), []
         for _ in range(400):
             rooms = [room(id='r%d' % i, l=rnd.choice([10, 11.5, 14]), w=rnd.uniform(6, 18), h=rnd.choice([9, 9.5, 10]), tileH=rnd.choice([0, 0, 4, 7]),
-                          work={k: rnd.random() < .7 for k in ('wall_paint', 'ceiling_paint', 'floor_tile', 'wall_tile')}) for i in range(rnd.randint(1, 3))]
+                          work={k: rnd.random() < .6 for k in measure.AREAS}, proofH=rnd.choice([1, 3]), items=[{'id': 'q', 'w': 6, 'h': 7.5}] * rnd.randint(0, 2)) for i in range(rnd.randint(1, 3))]
             j = job([], rooms); j['rule']['deduct'] = rnd.choice(['yes', 'no', 'unsaid']); ls = []
             for i in range(rnd.randint(0, 4)):
                 k = rnd.choice(list(measure.KINDS)); q = round(measure.line_area(j, k, rnd.random() < .5, False) * rnd.choice([1, 1, 1.02, 1.1, 2, .8]), 1); r = rnd.choice([12, 18.5, 22, 65])
@@ -111,9 +146,12 @@ class Parity(unittest.TestCase):
             j['bill'] = {'lines': ls, 'total': rnd.choice([0, sum(l['amount'] for l in ls), 60000]), 'paid': rnd.choice([0, 9000])}
             j['answers'] = {s['id']: rnd.choice([{'state': 'ok'}, {'state': 'fix', 'area': 90.5}, {'state': 'settled', 'area': 88.2}]) for s in measure.surfaces(j) if rnd.random() < .5}
             j['extras'] = [{'id': 'a', 'label': 'x', 'amount': 700, 'by': 'owner', 'state': rnd.choice(['yes', 'no', 'asked'])}]
+            j['payments'] = [{'amount': 1200, 'state': rnd.choice(['sent', 'got', 'no'])}]
+            j['quotes'] = [{'id': c, 'basis': rnd.choice(['measured', 'carpet', 'lump']), 'rate': rnd.choice([0, 22, 60, 9000]), 'has': {k: rnd.random() < .7 for k in ('putty', 'primer', 'coat2', 'material')}} for c in 'abc'[:rnd.randint(0, 3)]]
+            j['done'] = {s['id']: {'putty': 1, 'laid': 1} for s in measure.surfaces(j)[:3]}
             jobs.append(j)
-        js = "import{check}from'%s/web/js/measure.js';let s='';for await(const c of process.stdin)s+=c;console.log(JSON.stringify(JSON.parse(s).map(check)))" % ROOT
+        js = "import{check,quotes,progress}from'%s/web/js/measure.js';let s='';for await(const c of process.stdin)s+=c;console.log(JSON.stringify(JSON.parse(s).map(j=>[check(j),quotes(j),progress(j)])))" % ROOT
         out = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], input=json.dumps(jobs), capture_output=True, text=True, check=True).stdout)
-        for j, o in zip(jobs, out): self.assertEqual(json.loads(json.dumps(measure.check(j))), o)
+        for j, o in zip(jobs, out): self.assertEqual(json.loads(json.dumps([measure.check(j), measure.quotes(j), measure.progress(j)])), o)
 
 if __name__ == '__main__': unittest.main()
