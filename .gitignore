@@ -1,0 +1,6 @@
+naap.db*
+__pycache__/
+.env
+.vercel
+node_modules/
+shots/
