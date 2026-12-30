@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from . import bill as billmod
 from . import measure
 from . import push
+from . import talk
 from .store import open_store
 
 STORE = None
@@ -380,6 +381,16 @@ def handle(method, path, body, ip='local'):
             if not raw:
                 raise Bad(404, 'Photo not found')
             return 200, {'photo': raw}
+        if path == '/api/house' and method == 'POST':
+            limit(ip, 'ai', 15, 60)
+            limit(ip, 'aiday', 200, 86400)
+            try:
+                out = talk.understand(d)
+            except Exception:
+                raise Bad(502, 'Could not read the plan just now. Say or type the rooms instead.', nophoto=True)
+            if out is None:
+                raise Bad(501, 'Reading a floor plan photo is off on this server', nophoto=True)
+            return 200, out
         if path == '/api/push' and method == 'GET':
             limit(ip, 'key', 60, 60)
             return 200, {'key': push.public(push.key(store()))}

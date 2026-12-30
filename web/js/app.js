@@ -1,7 +1,7 @@
 import { $, $$, LOGO, api, area, copy, esc, feet, ftText, mem, money, pack, toast, uid, unpack } from './ui.js';
 import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, boxes, check, lineArea, material, progress, quotes } from './measure.js';
-import { NAMES, extrasHTML, formula, logHTML, roomLabel, shrink, states, stepsHTML, surfName, unit } from './shared.js';
+import { NAMES, bidTable, extrasHTML, formula, logHTML, roomLabel, shrink, states, stepsHTML, surfName, unit, whySize } from './shared.js';
 import { RoomView } from './views.js';
 import { PAINTS } from './wallart.js';
 import { INCHI, chat } from './inchi.js';
@@ -19,7 +19,7 @@ const newRoom = (name, l = 12, w = 10, h = 10) => ({ id: uid(), name, l, w, h, t
 const newJob = () => ({ key: uid() + uid(), title: '', rooms: [newRoom(t('hall'))], rule: { deduct: 'unsaid' }, bill: { lines: [], total: 0, paid: 0 }, answers: {}, extras: [], log: [], quotes: [], done: {}, payments: [], upi: '', snags: [], plan: [30, 40, 30], mat: { cover: 130, coats: 2, tw: 24, th: 24, per: 4 }, colour: PAINTS[0], step: 1, at: Date.now() });
 function sampleJob() {
   const j = newJob(); j.sample = true; j.rule.deduct = 'yes'; j.step = 4;
-  Object.assign(j, home(t('hall'), t('bedroom')));
+  Object.assign(j, home(t('hall'), t('bedroom'))); j.bids = [{ id: 'b1', name: 'Shree Painting', rates: { wall_paint: 24, ceiling_paint: 16 }, has: { putty: true, primer: true, coat2: true, material: true } }, { id: 'b2', name: 'Raju bhai', rates: { wall_paint: 27, ceiling_paint: 15 }, has: { putty: true, primer: true, coat2: true, material: true } }, { id: 'b3', name: 'Quick Paints', rates: { wall_paint: 21, ceiling_paint: 14 }, has: { primer: true, coat2: true, material: true } }]; j.picked = 'b1';
   return j;
 }
 const fix = j => { const d = newJob(); for (const k of ['quotes', 'done', 'payments', 'upi', 'snags', 'plan', 'mat', 'colour']) j[k] ??= d[k]; for (const r of j.rooms) { r.items ??= []; r.proofH ??= 1; } return adopt(j); };
@@ -70,10 +70,15 @@ const totals = () => kindsUsed().map(k => `<dt>${t(k)}</dt><dd>${area(sumOf(k))}
 const litresText = a => t('litres', { n: material(a, job.mat.coats, job.mat.cover) }), boxText = a => { const b = boxes(a, job.mat.tw, job.mat.th, job.mat.per); return t('boxesN', { b: b.boxes, n: b.tiles }); };
 function matOut() { const p = sumOf('wall_paint') + sumOf('ceiling_paint'), f = sumOf('floor_tile') + sumOf('wall_tile'); return { p: p ? litresText(p) : '', f: f ? boxText(f) : '' }; }
 function materials() { const p = sumOf('wall_paint') + sumOf('ceiling_paint'), f = sumOf('floor_tile') + sumOf('wall_tile'), m = job.mat, o = matOut(); return (p ? `<div class="dims" style="grid-template-columns:2.4fr 1fr">${F(t('cover'), 'm_cover', m.cover, 'inputmode="decimal"')}${F(t('coatsN'), 'm_coats', m.coats, 'inputmode="numeric"')}</div><p class="good" id="o_p" style="margin:.6rem 0 1rem">${o.p}</p>` : '') + (f ? `<div class="dims">${F(t('tileS'), 'm_size', m.tw + ' x ' + m.th)}${F(t('perbox'), 'm_per', m.per, 'inputmode="numeric"')}</div><p class="good" id="o_f" style="margin-top:.6rem">${o.f}</p>` : ''); }
+// one list, many prices: every contractor fills his rate against the same measured walls
+const askLink = () => `${location.origin}/work#t=${pack({ k: job.key, rule: job.rule, rooms: job.rooms.map(({ things, px, py, type, floor, col, ...r }) => r) })}`, picked = () => (job.bids || []).find(b => b.id === job.picked);
+function bids() {
+  const { K, B, low } = bidTable(job); if (!K.length) return ''; return `<div class="grp" id="gbids"><h3>${t('bdH')}</h3><p class="lead">${t('bdL')}</p><div class="acts" style="margin:0 0 .9rem"><button class="btn small tape" data-do="askwa">${t('bdAsk')}</button><button class="btn small line" data-do="askcopy">${t('copylink')}</button><a class="link" href="${esc(askLink())}" target="_blank" rel="noopener">${t('tryhis')}</a></div>
+  ${B.length ? `<div class="bidw"><table class="bid"><thead><tr><th></th>${B.map(b => `<th>${esc(b.name)}<button class="x" data-delbid="${b.id}" aria-label="${t('del')}">×</button></th>`).join('')}</tr></thead><tbody>${K.map(x => { const R = B.map(b => b.rates[x.k] || 0), m = Math.min(...R.filter(Boolean)); return `<tr><th>${t(x.k)}<small>${area(x.a)} ${unit(x.k)}</small></th>${R.map(r => `<td class="${r && r === m && Math.max(...R) > m ? 'lo' : ''}">${r ? '₹' + r : '–'}</td>`).join('')}</tr>`; }).join('')}<tr class="sum"><th>${t('mqTot')}</th>${B.map(b => `<td class="${b.sum === low ? 'lo' : ''}">${money(b.sum)}${b.gaps.length ? `<small class="bad">${t('bdGap', { n: b.gaps.length })}</small>` : ''}</td>`).join('')}</tr><tr><th>${t('bdOut')}</th>${B.map(b => { const o = ['putty', 'primer', 'coat2', 'material'].filter(k => !b.has?.[k]); return `<td><small class="${o.length ? 'bad' : ''}">${o.map(k => t({ material: 'materialW' }[k] || k)).join(', ') || t('bdNil')}</small></td>`; }).join('')}</tr><tr><th></th>${B.map(b => `<td><button class="btn small ${b.id === job.picked ? '' : 'line'}" data-bid="${b.id}" aria-pressed="${b.id === job.picked}">${t(b.id === job.picked ? 'bdYes' : 'bdPick')}</button></td>`).join('')}</tr></tbody></table></div>` : ''}</div>`; }
 function stepQuotes() {
   const q = quotes(job), miss = r => r.missing.map(k => t({ material: 'materialW' }[k] || k)).join(', ');
   return `<h2>${t('quoH')}</h2><p class="lead">${t('quoL')}</p>${!q.area ? `<p class="note">${t('noquo')}</p>` : `<dl class="tot"><dt>${t('wall_paint')} + ${t('ceiling_paint')}</dt><dd>${area(q.area)} ${t('sqft')}</dd></dl>`}
-  ${job.quotes.map((x, i) => { const r = q.rows[i]; return `<div class="quo" data-q="${i}"><div class="two">${F(t('who'), 'qname', x.name, 'maxlength="40"')}<label class="f">${t('basis')}<select name="basis">${['measured', 'carpet', 'lump'].map(b => `<option value="${b}" ${x.basis === b ? 'selected' : ''}>${t('b_' + b)}</option>`).join('')}</select></label>${F(t('price'), 'qrate', x.rate || '', 'inputmode="decimal"')}<button class="x" data-delq="${i}" aria-label="${t('del')}">×</button></div>
+  ${bids()}<div class="grp"><h3>${t('bdOther')}</h3></div>${job.quotes.map((x, i) => { const r = q.rows[i]; return `<div class="quo" data-q="${i}"><div class="two">${F(t('who'), 'qname', x.name, 'maxlength="40"')}<label class="f">${t('basis')}<select name="basis">${['measured', 'carpet', 'lump'].map(b => `<option value="${b}" ${x.basis === b ? 'selected' : ''}>${t('b_' + b)}</option>`).join('')}</select></label>${F(t('price'), 'qrate', x.rate || '', 'inputmode="decimal"')}<button class="x" data-delq="${i}" aria-label="${t('del')}">×</button></div>
     <div class="chips" role="group" aria-label="${t('incl')}">${['putty', 'primer', 'coat2', 'material'].map(k => `<button class="chip" data-has="${k}" aria-pressed="${!!x.has[k]}">${t({ material: 'materialW' }[k] || k)}</button>`).join('')}</div><div class="qo">${quoOut(r, q)}</div></div>`; }).join('')}
   <button class="btn small line" data-do="addquo" style="margin-top:1rem">${t('addquo')}</button>${foot(2)}`;
 }
@@ -90,6 +95,7 @@ function stepBill() {
   <button class="btn small line" data-do="addline" style="margin-top:.8rem">${t('addline')}</button></div>
   <div class="dims" style="grid-template-columns:1fr 1fr;margin-top:1.2rem">${F(t('total'), 'total', b.total || '', 'inputmode="decimal"')}${F(t('paid'), 'paid', b.paid || '', 'inputmode="decimal"')}</div><div class="grp" id="answer">${answer()}</div>${foot(4)}`;
 }
+const rateUp = r => { const b = picked(), q = b?.rates[r.kind]; return q && r.rate > q * 1.004 && r.qty ? `<p class="bad">${t('rateUp', { n: esc(b.name), q: '₹' + q, r: '₹' + r.rate, m: money((r.rate - q) * r.qty) })}</p>` : ''; };
 const WHY = { foot: 'w_foot' };
 function answer() {
   const v = chk.verdict, L = Object.fromEntries(job.bill.lines.map(l => [l.id, l]));
@@ -99,7 +105,7 @@ function answer() {
   ${chk.addup ? `<p class="note bad">${t('addup', { x: money(own), t: money(job.bill.total) })}</p>` : ''}
   ${chk.lines.map(r => { const l = L[r.id], mx = Math.max(r.qty || 0, r.area || 0) || 1; return `<div class="res"><div class="top"><span>${esc(r.kind === 'other' ? l.label || t('other') : t(r.kind))}</span><span>${money(r.amount)}</span></div>
     ${r.kind === 'other' ? (r.state === 'ask' ? `<p class="why">${t('otherq')}</p>` : '') + `<label style="display:flex;gap:.6rem;align-items:center;min-height:44px"><input type="checkbox" data-okline="${r.id}" ${l.ok ? 'checked' : ''} style="width:22px;height:22px">${t('okother')}</label>` : r.missing ? `<p class="why bad">${t(r.missing === 'area' ? 'missarea' : 'miss')}</p>` : `<div class="cmp"><div class="row b"><span>${t('barB')}</span><i style="width:${r.qty / mx * 100}%"></i><span>${area(r.qty)} ${unit(r.kind)}</span></div><div class="row"><span>${t('barM')}</span><i style="width:${r.area / mx * 100}%"></i><span>${area(r.area)} ${unit(r.kind)}</span></div></div>
-    ${r.badsum ? `<p class="bad">${t('badsum', { q: area(r.qty), r: r.rate, x: money(r.qty * r.rate), a: money(r.amount) })}</p>` : ''}${r.state === 'pay' ? `<p class="good">${r.under ? t('under') : t('match')}</p>` : r.over > r.area * .03 ? `<p class="bad">${t('extraft', { n: area(r.over), m: money(r.amount - r.fair) })}</p><p class="why">${r.why ? t(WHY[r.why.why] || r.why.why, { a: area(r.why.area) }) : t('nowhy')}</p>` : ''}`}</div>`; }).join('')}
+    ${rateUp(r)}${r.badsum ? `<p class="bad">${t('badsum', { q: area(r.qty), r: r.rate, x: money(r.qty * r.rate), a: money(r.amount) })}</p>` : ''}${r.state === 'pay' ? `<p class="good">${r.under ? t('under') : t('match')}</p>` : r.over > r.area * .03 ? `<p class="bad">${t('extraft', { n: area(r.over), m: money(r.amount - r.fair) })}</p><p class="why">${r.why ? t(WHY[r.why.why] || r.why.why, { a: area(r.why.area) }) : t('nowhy')}</p>` : ''}`}</div>`; }).join('')}
   <div class="grp"><h3>${t('msgH')}</h3><div class="msg" id="msg">${esc(message())}</div><button class="btn small line" data-do="copymsg">${t('copy')}</button></div>`;
 }
 function message() {
@@ -109,7 +115,7 @@ function message() {
 function stepAgree() {
   const left = chk.count - chk.agreed;
   return `<h2>${t('agreeH')}</h2><p class="lead">${t('agreeL')}</p>${linkBox()}
-  <div class="grp"><h3>${left || !chk.count ? t('agreed', { n: chk.agreed, m: chk.count }) : t('alldone')}</h3>${chips()}${chk.surfaces.filter(s => s.room === room().id).map(s => `<div class="surf" id="s-${s.id.replace(':', '-')}"><div><b>${surfName(s.id)}${s.wall !== null && room().work.wall_tile ? ': ' + t(s.kind) : ''}</b><small>${formula(room(), s)}</small>${s.state === 'fix' ? `<div class="note"><span class="bad">${t('hesays', { a: area(s.said) })}</span>${s.note ? '<br>' + esc(s.note) : ''}<div class="acts"><button class="btn small" data-settle="${s.id}" data-take="1">${t('take')}</button><button class="btn small line" data-settle="${s.id}">${t('again')}</button></div></div>` : ''}${s.state === 'settled' ? `<small>${t('hesays', { a: area(s.use) })}</small>` : ''}</div>${s.state === 'ok' || s.state === 'settled' ? `<span class="good">${t('sOk')}</span>` : s.state === 'open' && job.link ? `<small>${t('waiting')}</small>` : ''}</div>`).join('')}</div>
+  <div class="grp"><h3>${left || !chk.count ? t('agreed', { n: chk.agreed, m: chk.count }) : t('alldone')}</h3>${chips()}${chk.surfaces.filter(s => s.room === room().id).map(s => `<div class="surf" id="s-${s.id.replace(':', '-')}"><div><b>${surfName(s.id)}${s.wall !== null && room().work.wall_tile ? ': ' + t(s.kind) : ''}</b><small>${formula(room(), s)}</small>${s.state === 'fix' ? `<div class="note"><span class="bad">${t('hesays', { a: area(s.said) })}</span>${s.note ? '<br>' + esc(s.note) : ''}<p class="rsn">${whySize(room(), s, s.said)}</p><div class="acts"><button class="btn small" data-settle="${s.id}" data-take="1">${t('take')}</button><button class="btn small line" data-settle="${s.id}">${t('again')}</button></div></div>` : ''}${s.state === 'settled' ? `<small>${t('hesays', { a: area(s.use) })}</small>` : ''}</div>${s.state === 'ok' || s.state === 'settled' ? `<span class="good">${t('sOk')}</span>` : s.state === 'open' && job.link ? `<small>${t('waiting')}</small>` : ''}</div>`).join('')}</div>
   ${payBox()}
   ${job.log.length ? `<div class="grp"><h3>${t('record')}</h3><p class="lead">${t(job.sealed === false ? 'broken' : 'sealed')}</p>${logHTML(job.log, 'owner')}</div>` : ''}<div class="grp"><h3>${t('slip')}</h3><p class="lead">${t('slipL')}</p></div>${foot(5)}`;
 }
@@ -161,6 +167,7 @@ P.addEventListener('click', async e => {
   if (d.step) return setStep(+d.step);
   if (d.room) { ri = +d.room; sel = null; return draw(); }
   if (d.work) { job.seenwork = 1; r.work[d.work] = !r.work[d.work]; if (d.work === 'wall_tile') r.tileH = r.work.wall_tile ? Math.min(7, r.h) : 0; if (d.work === 'wardrobe' && r.work.wardrobe && !r.items.length) r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw(); }
+  if (d.bid) { job.picked = job.picked === d.bid ? null : d.bid; save(false); return draw(); } if (d.delbid) { job.bids = job.bids.filter(b => b.id !== d.delbid); save(false); return draw(); }
   if (d.off) { r.off = r.off.includes(d.off) ? r.off.filter(k => k !== d.off) : [...r.off, d.off]; save(); return draw(); }
   if (d.rule) { job.rule.deduct = d.rule; save(); return draw(); }
   if (d.delop) { r.openings.splice(+d.delop, 1); save(); return draw(); }
@@ -186,6 +193,8 @@ P.addEventListener('click', async e => {
     case 'addline': job.bill.lines.push({ id: uid(), kind: 'wall_paint', label: '', qty: 0, rate: 0, amount: 0 }); save(); return draw();
     case 'read': return read({ text: $('#paste').value });
     case 'copymsg': await copy(message()); return toast(t('copied'));
+    case 'askcopy': await copy(askLink()); return toast(t('copied'));
+    case 'askwa': return void open('https://wa.me/?text=' + encodeURIComponent(t('bdMsg') + '\n' + askLink()), '_blank', 'noopener');
     case 'copylink': await copy(job.link); return toast(t('copied'));
     case 'print': return print();
     case 'link': return makeLink(b);
@@ -231,7 +240,8 @@ async function act(d) {
 }
 async function quoteIn() { // a contractor sent his quote as a link
   const m = location.hash.match(/^#q=(.+)$/); if (!m) return; history.replaceState(null, '', '/app');
-  try { const q = unpack(m[1]), rooms = q.rooms.slice(0, 20).map(r => ({ ...newRoom(String(r.name).slice(0, 40)), ...r, id: uid() })); const r = await api('/check', { rooms, rule: { deduct: 'yes' }, bill: { lines: [] } }); if (!r) return; const j = newJob(); j.rooms = rooms; j.rule.deduct = 'yes'; j.title = String(q.cust || '').slice(0, 40); const tot = Math.max(0, +q.total || 0); j.quotes = [{ id: uid(), name: String(q.from || t('he')).slice(0, 40), basis: q.rates?.wall_paint ? 'measured' : 'lump', rate: q.rates?.wall_paint ? +q.rates.wall_paint : tot, has: { putty: true, primer: true, coat2: true, material: true } }];
+  try { const q = unpack(m[1]); if (q.bid) { const j = all.find(j => j.key === q.k); if (!j) return toast(t('bdLost')); const rates = {}; for (const k of KINDS) if (+q.rates?.[k] > 0 && +q.rates[k] < 1e5) rates[k] = +q.rates[k]; const name = String(q.from || t('he')).slice(0, 40), b = { id: uid(), name, rates, has: Object.fromEntries(['putty', 'primer', 'coat2', 'material'].map(k => [k, !!q.has?.[k]])) }; j.bids = [...(j.bids || []).filter(x => x.name !== name), b].slice(-6); job = j; ri = 0; job.step = 2; save(false); draw(true); return toast(t('gotQuote', { n: name })); }
+    const rooms = q.rooms.slice(0, 20).map(r => ({ ...newRoom(String(r.name).slice(0, 40)), ...r, id: uid() })); const r = await api('/check', { rooms, rule: { deduct: 'yes' }, bill: { lines: [] } }); if (!r) return; const j = newJob(); j.rooms = rooms; j.rule.deduct = 'yes'; j.title = String(q.cust || '').slice(0, 40); const tot = Math.max(0, +q.total || 0); j.quotes = [{ id: uid(), name: String(q.from || t('he')).slice(0, 40), basis: q.rates?.wall_paint ? 'measured' : 'lump', rate: q.rates?.wall_paint ? +q.rates.wall_paint : tot, has: { putty: true, primer: true, coat2: true, material: true } }];
     job = fix(j); ri = 0; job.step = 2; save(false); draw(true); toast(t('gotQuote', { n: j.quotes[0].name })); } catch { toast(t('badlink')); }
 }
 function reply() {   // his answers came back inside a link

@@ -19,6 +19,24 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 |---|---|---|
 | ![One question at a time](docs/start.jpg) | ![Ask, with the reason](docs/answer.jpg) | ![Money due and what needs him](docs/work.jpg) |
 
+## Say your house, and it is drawn
+
+"2 BHK, hall 14 by 12, kitchen ke paas balcony" becomes a full plan: rooms that touch, a door into every room, windows on outside walls, furniture that blocks nothing. Sizes you did not give are marked as guesses to correct. Then change it the same way: "sofa hatao aur jhula lagao", "bedroom ki wall B par khidki lagao". Or take a photo of a builder's floor plan.
+
+![A sentence turned into a plan](docs/say.jpg)
+
+- With `GEMINI_API_KEY`, Gemini understands free speech and floor plan photos. Without it, fixed rules in `naap/talk.py` read common sentences in English, Hinglish, Hindi and Marathi.
+- Either way the answer is only a list of allowed steps. `tidy()` drops unknown rooms, things and sizes, and `web/js/talk.js` checks each step again. One tap undoes it all.
+- AI never works out an area or an amount.
+
+## Three things that stop a fight before it starts
+
+| | |
+|---|---|
+| **One list, many prices** | Send the same measured list to several contractors. Each fills only his rate, so nobody can hide money in the area. Prices come back side by side, with what each one leaves out |
+| **Billed above his own quote** | Choose a contractor, and the bill step says when his rate went up and by how much |
+| **Why our sizes differ** | When he gives another size, Naap looks for the reason: a window not taken off, a foot of extra height, tiles counted as paint, or another wall |
+
 ## Design the house
 
 ![Plan, model and walk through of a 2 BHK](docs/design.jpg)
@@ -82,14 +100,15 @@ Import the repo in Vercel. No build settings are needed. Optional keys, on the s
 |---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Live updates, photos and payment confirmations between both people. Without them the link itself carries the job |
 | `VAPID_PRIVATE_KEY` | Not needed: Naap makes its own notification key and keeps it in the storage. Set 64 hex digits here to use your own |
-| `GEMINI_API_KEY` | Better reading of bill photos |
+| `GEMINI_API_KEY` | Free speech for the house, floor plan photos, and better reading of bill photos |
 
 ## What is real, and what is not yet
 
 | Works now | Not yet |
 |---|---|
-| Area and money rules, 38 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
+| Area and money rules, 41 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
 | Live link between two browsers | Slanted walls |
+| A house from words with fixed rules, 12 test sentences in three languages | The Gemini path with a real key: tested only with stand-in answers |
 | Notifications to the other side, tested in Chrome with the push delivered by the test | Delivery through Google's push service to real phones. iPhone Safari only shows updates while Naap is open |
 | Links that carry the job when there is no storage | Photo reading tested on real paper bills |
 | Screens in eight languages | Every language checked by a native speaker |
@@ -100,7 +119,7 @@ The sample home and bill are made up. Payments open your own UPI app; Naap never
 
 ## How AI was used
 
-We used Claude (Anthropic) to write much of the code and the words. The room pictures are our own Blender renders, not AI images. In the app, AI is only used to read a photo of a bill. It never decides an area or an amount.
+We used Claude (Anthropic) to write much of the code and the words. The room pictures are our own Blender renders, not AI images. In the app, AI turns speech and floor plan photos into rooms, and reads photos of bills. The person sees and can undo every step. It never decides an area or an amount.
 
 Third-party parts are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 

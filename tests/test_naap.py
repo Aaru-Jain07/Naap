@@ -164,6 +164,28 @@ class Api(unittest.TestCase):
         ref, raw = app.load(self.make()['owner']); j = json.loads(raw); self.assertTrue(app.seal(j)); j['log'][0]['data']['billed'] = 1; self.assertFalse(app.seal(j))
     def test_photo_off_without_key(self): self.assertEqual(call('POST', '/api/read', {'image': 'data:image/png;base64,AAAA'})[0], 501)
 
+class Talk(unittest.TestCase):
+    H = [{'id': 'h', 'type': 'hall'}, {'id': 'b', 'type': 'bedroom'}, {'id': 'b2', 'type': 'bedroom'}, {'id': 'k', 'type': 'kitchen'}, {'id': 't', 'type': 'bath'}]
+    def say(self, x, rooms=None, **k): app._hits.clear(); return call('POST', '/api/house', {'text': x, 'rooms': self.H if rooms is None else rooms, 'here': 'h', **k})[1]
+    def test_whole_house(self):
+        for x, want in [('2 BHK, hall 14 by 12, kitchen ke paas balcony', ['balcony', 'bath', 'bath', 'bedroom', 'bedroom', 'hall', 'kitchen']), ('दो बेडरूम, हॉल 15 बाय 12, रसोई के पास बालकनी', ['balcony', 'bedroom', 'bedroom', 'hall', 'kitchen']), ('Hall 14 by 12, two bedrooms 12 by 11, bathroom next to kitchen', ['bath', 'bedroom', 'bedroom', 'hall', 'kitchen'])]:
+            o = self.say(x, []); R = o['steps'][0]['rooms']; self.assertEqual(sorted(r['type'] for r in R), want); self.assertEqual(o['by'], 'rules'); self.assertIn(next(r for r in R if r['type'] == 'hall')['l'], (14, 15))
+            if 'balcony' in want: self.assertEqual(R[next(r for r in R if r['type'] == 'balcony')['near']]['type'], 'kitchen')
+    def test_changes(self):
+        for x, want in [('bedroom ki wall B par ek khidki lagao', [('window', 'b', 1)]), ('sofa hatao aur ek jhula lagao', [('remove', 'h', 'sofa3'), ('add', 'h', 'jhula')]), ('hall ko 16 by 12 karo', [('size', 'h', 16)]), ('paint the hall green', [('paint', 'h', '#a9b67c')]), ('kitchen ka floor marble karo', [('floor', 'k', 'marble')]),
+                        ('bedroom 2 mein study table rakho', [('add', 'b2', 'desk')]), ('kitchen hatao', [('drop', 'k', None)]), ('बेडरूमच्या भिंत B वर खिडकी लावा', [('window', 'b', 1)]), ('बेडरूम में एसी लगाओ', [('add', 'b', 'ac')]), ('hello', [])]:
+            got = [(s['op'], s.get('room'), s.get('k', s.get('color', s.get('floor', s.get('l', s.get('wall')))))) for s in self.say(x)['steps']]; self.assertEqual(got, want, x)
+    def test_ai_is_checked(self):
+        from naap import talk
+        real, os.environ['GEMINI_API_KEY'] = talk.ask, 'x'
+        try:
+            talk.ask = lambda parts: {'steps': [{'op': 'add', 'room': 'h', 'k': 'sofa3', 'n': 99}, {'op': 'add', 'room': 'h', 'k': 'dragon'}, {'op': 'add', 'room': 'nope', 'k': 'bed'}, {'op': 'size', 'room': 'h', 'l': 9e9}, {'op': 'paint', 'room': 'h', 'color': 'red;x'}, {'op': 'rm'}, 'x', {'op': 'new', 'rooms': [{'type': 'hall', 'l': 14, 'w': -3, 'name': '<b>x</b>'}, {'type': 'cave'}]}]}
+            o = self.say('x'); self.assertEqual(o['by'], 'ai'); self.assertEqual([s['op'] for s in o['steps']], ['add', 'new']); self.assertEqual(o['steps'][0]['n'], 1); r = o['steps'][1]['rooms']; self.assertEqual(len(r), 1); self.assertNotIn('w', r[0]); self.assertNotIn('<', r[0]['name'])
+            def broken(parts): raise OSError()
+            talk.ask = broken; self.assertEqual(self.say('kitchen hatao')['by'], 'rules'); self.assertEqual(call('POST', '/api/house', {'image': 'data:image/png;base64,AAAA'})[0], 502)
+        finally: talk.ask = real; os.environ.pop('GEMINI_API_KEY')
+        self.assertEqual(call('POST', '/api/house', {'image': 'data:image/png;base64,AAAA'})[0], 501)
+
 class Parity(unittest.TestCase):
     def test_every_language_is_complete(self):
         r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'words.mjs')], capture_output=True, text=True)

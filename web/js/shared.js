@@ -1,7 +1,7 @@
 // Words and pieces used by both the owner's app and the contractor's page
 import { area, esc, ftText, money } from './ui.js';
 import { t } from './i18n.js';
-import { STAGES, check, progress, r1, wallLen } from './measure.js';
+import { STAGES, check, progress, r1, total, wall, wallLen } from './measure.js';
 export { check, progress, STAGES };
 export const NAMES = 'ABCD', unit = k => t(k === 'skirting' ? 'rft' : 'sqft');
 const FLAT = { c: 'ceilingN', f: 'floorN', x: 'false_ceiling', d: 'waterproof', s: 'skirting', r: 'wardrobe' };
@@ -30,3 +30,14 @@ export function stepsHTML(job, chk, rid, tap) {
   return chk.surfaces.filter(s => s.room === rid).map(s => { const d = job.done?.[s.id] || {}, st = STAGES[s.kind], next = st.find(k => !d[k]); return `<div class="surf stepsr"><div><b>${surfName(s.id)}</b><div class="dots">${st.map(k => { const on = d[k], n = stageName(k), pic = on?.photo ? ` data-pic="${on.photo}"` : ''; return tap ? `<button class="dot ${on ? 'on' : ''}" data-did="${s.id}" data-stage="${k}" ${on ? 'data-undo="1"' : ''} aria-pressed="${!!on}">${n}</button>${pic ? `<button class="pic"${pic}>${t('photoB')}</button>` : ''}` : `<span class="dot ${on ? 'on' : ''}">${n}</span>${pic ? `<button class="pic"${pic}>${t('photoB')}</button>` : ''}`; }).join('')}${tap && next ? `<label class="btn small line cam">${t('photoB')}: ${stageName(next)}<input type="file" accept="image/*" capture="environment" data-shoot="${s.id}" data-stage="${next}" hidden></label>` : ''}</div></div></div>`; }).join('');
 }
 export async function shrink(file, max, q) { const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
+
+/** Two people got two sizes for one wall: find what one of them counted differently. */
+export function whySize(room, s, said) {
+  if (s.wall === null || !(said > 0)) return ''; const i = s.wall, k = s.kind === 'wall_tile' ? 'tile' : 'paint', of = (r, d) => wall(r, i, d)[k], net = of(room, true), C = [], put = (key, a, v) => { if (a > 0 && Math.abs(a - s.area) > .6 && Math.abs(said - a) <= Math.max(.6, a * .012)) C.push([Math.abs(said - a), t(key, { a: area(a), ...v })]); }, up = { ...room, h: room.h + 1, tileH: k === 'tile' ? room.tileH + 1 : room.tileH };
+  put('openings', of(room, false)); for (const o of room.openings.filter(o => o.wall === i)) put('r_one', net + (k === 'paint' ? o.w * o.h : of(room, false) - of({ ...room, openings: [o] }, true)), { o: t(o.type === 'door' ? 'door' : 'window').toLowerCase() });
+  put('w_foot', of(up, true)); put('foot_openings', of(up, false)); if (k === 'paint' && room.tileH) put('r_tile', wall({ ...room, tileH: 0 }, i, true).paint); for (let j = 0; j < 4; j++) if (j !== i) put('r_wall', wall(room, j, true)[k], { x: NAMES[j] });
+  if (C.length) return C.sort((x, y) => x[0] - y[0])[0][1]; return t('r_none', { n: area(Math.abs(said - s.area)) }); }
+/** Prices from several contractors on one measured list. */
+export const KINDS8 = ['wall_paint', 'ceiling_paint', 'floor_tile', 'wall_tile', 'false_ceiling', 'waterproof', 'skirting', 'wardrobe'];
+export function bidTable(job) {
+  const K = KINDS8.map(k => ({ k, a: total(job, k) })).filter(x => x.a > 0), B = (job.bids || []).map(b => ({ ...b, sum: Math.round(K.reduce((s, x) => s + x.a * (b.rates[x.k] || 0), 0)), gaps: K.filter(x => !b.rates[x.k]).map(x => x.k) })), full = B.filter(b => !b.gaps.length && b.sum), low = full.length > 1 ? Math.min(...full.map(b => b.sum)) : null; return { K, B, low }; }

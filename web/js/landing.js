@@ -1,5 +1,5 @@
 import { $, LOGO, area, money } from './ui.js';
-import { LANGS, apply, lang, langBar, setLang, t } from './i18n.js';
+import { LANGS, apply, lang, langBar, setLang, speech, t } from './i18n.js';
 import { boxes, check, lineArea, material, progress, quotes, r1, wall } from './measure.js';
 import { INCHI, answer } from './inchi.js';
 import { home, jobs } from './sample.js';
@@ -40,11 +40,13 @@ const QS = [['i1', 'how much pay'], ['i2', 'why more'], ['i3', 'biggest'], ['mat
 function drawAsk() { $('#qs').innerHTML = QS.map(([k], i) => `<button class="chip" data-i="${i}" aria-pressed="${i === qi}">${t(k)}</button>`).join(''); $('#ans').textContent = answer(QS[qi][1], CTX()); }
 $('#qs').onclick = e => { const b = e.target.closest('button'); if (b) { qi = +b.dataset.i; drawAsk(); } };
 function rest() {
+  $('#ls').placeholder = t('tkP1'); $('#lmic').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'; $('#lmic').setAttribute('aria-label', t('speak')); $('#lsc').innerHTML = ['tkL1', 'tkL2', 'tkL3'].map(k => `<button type="button" class="chip">${t(k)}</button>`).join('');
   facts(); runs(Math.max(0, act)); $('#views3').innerHTML = [['plan', 'lVa'], ['model', 'lVb'], ['walk', 'lVc']].map(([k, d]) => `<figure><img src="/img/v_${k}.webp" loading="lazy" alt=""><figcaption><b>${t('v_' + k)}</b>${t(d)}</figcaption></figure>`).join(''); $('#homes4').innerHTML = ['rk1', 'bhk1', 'bhk2', 'bhk3'].map(k => `<a href="/design?home=${k}"><img src="/img/h_${k}.webp" loading="lazy" alt=""><b>${t('hm_' + k)}</b><span>${t('hs_' + k)}</span></a>`).join('');
   $('#kinds').innerHTML = KC.map(([k, c]) => `<a href="/start?work=${k}" style="--c:${c}"><svg viewBox="0 0 64 64" aria-hidden="true">${ICON[k]}</svg><b>${t(k)}</b><span>${t('kn_' + k)}</span></a>`).join('');
   const P = ['f1', 'f2', 'x5', 'f3', 'f4']; $('#five').innerHTML = t('k5').split('|').map((n, i) => `<a href="/app?sample=1&step=${i + 1}" style="--c:var(--s${i + 1});--t:var(--t${i + 1})"><img src="/img/${P[i]}.webp" loading="lazy" alt=""><div><h3>${n}</h3><p>${t(`f${i + 1}p`)}</p></div></a>`).join('');
   const D = jobs(t).map(j => ({ c: check(j), p: progress(j) })), sum = f => D.reduce((a, d) => a + f(d), 0); $('#mini').innerHTML = [['dDue', money(sum(d => d.c.now)), 'var(--s5)'], ['dWalls', sum(d => d.c.surfaces.filter(s => s.state === 'open').length), 'var(--s2)'], ['dSteps', sum(d => d.p.want - d.p.done), 'var(--s3)']].map(([k, v, c]) => `<div style="--c:${c}"><b>${v}</b><span>${t(k)}</span></div>`).join('');
   drawGrow(); drawAsk(); $('#langs').innerHTML = LANGS.map(([k, n]) => `<button data-l="${k}" aria-pressed="${k === lang()}"><b>${n}</b></button>`).join('');
 }
+$('#lsc').onclick = e => { if (e.target.matches('.chip')) location.href = '/design?say=' + encodeURIComponent(e.target.textContent); }; $('#lmic').onclick = () => { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return $('#ls').focus(); const m = new R(); m.lang = speech(); m.interimResults = true; $('#lmic').classList.add('on'); m.onresult = v => { $('#ls').value = [...v.results].map(r => r[0].transcript).join(' '); if (v.results[v.results.length - 1].isFinal) $('#saybox').requestSubmit(); }; m.onend = m.onerror = () => $('#lmic').classList.remove('on'); m.start(); };
 $('#bot').innerHTML = INCHI; $('#langs').onclick = e => { const b = e.target.closest('button'); if (b) setLang(b.dataset.l); }; rest();
 langBar($('#lang'), () => { act = -1; scroll(); slide(); rest(); });
