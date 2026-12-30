@@ -1,7 +1,7 @@
 {
   "outputDirectory": "web",
   "cleanUrls": true,
-  "functions": { "api/index.py": { "maxDuration": 30, "includeFiles": "naap/**" } },
+  "functions": { "api/index.py": { "maxDuration": 60, "includeFiles": "naap/**" } },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
   "headers": [
     { "source": "/(vendor|tex)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },

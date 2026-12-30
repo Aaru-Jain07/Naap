@@ -186,6 +186,26 @@ class Talk(unittest.TestCase):
         finally: talk.ask = real; os.environ.pop('GEMINI_API_KEY')
         self.assertEqual(call('POST', '/api/house', {'image': 'data:image/png;base64,AAAA'})[0], 501)
 
+class Photos(unittest.TestCase):
+    PIC = {'as': 'room', 'n': 0, 'image': 'data:image/jpeg;base64,AAAA'}
+    def send(self, **k): app._hits.clear(); return call('POST', '/api/house', {'rooms': [], **k})
+    def test_listed_rooms_without_ai(self):
+        s, o = self.send(text='study table in the bedroom', wish=[{'type': 'hall', 'l': 15, 'w': 12, 'color': '#aabbcc', 'floor': 'wood'}, {'type': 'bedroom'}, {'type': 'bedroom', 'l': 11, 'w': 10}, {'type': 'cave'}], style={'cloth': '#883344', 'accent': 'red'}, plan=True)
+        R = o['steps'][0]['rooms']; self.assertEqual((s, o['by'], o['missed'], sorted(r['type'] for r in R)), (200, 'rules', True, ['bedroom', 'bedroom', 'hall']))
+        h = next(r for r in R if r['type'] == 'hall'); self.assertEqual((h['l'], h['w'], h['color'], h['floor'], h['cloth'], h.get('accent')), (15, 12, '#aabbcc', 'wood', '#883344', None)); self.assertTrue(any('desk' in r['things'] for r in R))
+    def test_look_changes_present_house(self):
+        o = self.send(rooms=[{'id': 'h', 'type': 'hall'}, {'id': 'k', 'type': 'kitchen'}], style={'cloth': '#883344'})[1]; self.assertEqual(o['steps'], [{'op': 'look', 'room': 'h', 'cloth': '#883344'}])
+    def test_ai_keeps_typed_sizes(self):
+        from naap import talk
+        real, os.environ['GEMINI_API_KEY'] = talk.ask, 'x'; seen = []
+        try:
+            def fake(parts, wait=0): seen.extend(parts); return {'steps': [{'op': 'new', 'rooms': [{'type': 'hall', 'l': 30, 'w': 30, 'color': '#112233', 'things': ['tv', 'dragon']}, {'type': 'kitchen', 'l': 9, 'w': 8}]}]}
+            talk.ask = fake; o = self.send(wish=[{'type': 'hall', 'l': 14, 'w': 12}, {'type': 'bath'}], photos=[self.PIC, {'as': 'plan', 'image': 'http://evil'}], plan=True)[1]; R = o['steps'][0]['rooms']
+            self.assertEqual((o['by'], o['missed'], [r['type'] for r in R], R[0]['l'], R[0]['color'], R[0]['things']), ('ai', False, ['hall', 'kitchen', 'bath'], 14, '#112233', ['tv'])); self.assertEqual(sum('inline_data' in p for p in seen), 1)
+            def broken(parts, wait=0): raise OSError()
+            talk.ask = broken; o = self.send(wish=[{'type': 'hall'}], photos=[self.PIC])[1]; self.assertEqual((o['by'], len(o['steps'][0]['rooms'])), ('rules', 1))
+        finally: talk.ask = real; os.environ.pop('GEMINI_API_KEY')
+
 class Parity(unittest.TestCase):
     def test_every_language_is_complete(self):
         r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'words.mjs')], capture_output=True, text=True)

@@ -13,7 +13,7 @@ FLOORS = ('tile', 'marble', 'grey', 'red', 'wood', 'dark', 'green', 'bare')
 THINGS = ('sofa3 sofa2 sofal armchair chair stool diwan ctable side tvunit tv rug lamp plant bigplant painting clock curtain shoerack bed bedq bed1 bunk crib bedside wardrobe sliding almirah loft dresser desk '
           'officechair bookshelf rack dine4 dine6 crockery counter drawerunit sinkunit hobunit wallcab tallunit fridge chimney microwave purifier cylinder mixer wc indianwc basin basinp mirror shower glasswall tub geyser '
           'bucket towel exhaust washer utilsink dryer fan light pendant tube ac cooler switches mandir jhula bench cane tulsi iron stairs pillar partition ledge shopcounter scooter').split()
-OPS = ('new', 'room', 'drop', 'size', 'add', 'remove', 'move', 'door', 'window', 'nodoor', 'nowindow', 'paint', 'tiles', 'notiles', 'floor', 'furnish', 'empty')
+OPS = ('new', 'room', 'drop', 'size', 'add', 'remove', 'move', 'door', 'window', 'nodoor', 'nowindow', 'paint', 'tiles', 'notiles', 'floor', 'furnish', 'empty', 'look')
 
 
 def tidy(steps, rooms):
@@ -40,7 +40,15 @@ def tidy(steps, rooms):
         elif r.get('near') in ids:
             o['near'] = r['near']
         o['things'] = [k for k in (r.get('things') or []) if k in THINGS][:20]
+        o.update(looks(r))
         return o
+
+    def looks(r):
+        o = {k: r[k].lower() for k in ('color', 'accent', 'cloth') if re.fullmatch(r'#[0-9a-fA-F]{6}', str(r.get(k) or ''))}
+        if r.get('floor') in FLOORS:
+            o['floor'] = r['floor']
+        return o
+
     for s in steps[:40]:
         if not isinstance(s, dict) or s.get('op') not in OPS:
             continue
@@ -84,6 +92,8 @@ def tidy(steps, rooms):
             o['color'] = c
         if op == 'tiles':
             o['h'] = num(s.get('h'), 1, 30)
+        if op == 'look':
+            o.update(looks(s))
         if op == 'floor':
             if s.get('floor') not in FLOORS:
                 continue
@@ -287,9 +297,96 @@ def rules(text, rooms, here=None):
     return whole(t) if P and (not rooms or sized > 1) or (fresh and re.search(r'\d\s*b', t)) else edits(t, rooms, here)
 
 
+PIC = ('The person sent several labelled photos so that you can design their house. Look at every one.\n'
+       'PLAN photo: a floor plan, read as said above. ROOM photo: their real room. Its type is given in the label; count the doors and windows you can see, list in "things" only fittings you can see or clearly need, '
+       'and give "color" (the main wall paint), "floor" and, only when the label gives no size, a careful guess of l and w from the door (a door is 7 feet high). LOOK photo: a style they like, not a room of theirs. '
+       'Use it for "accent" (one feature wall) and "cloth" (sofa, bed and curtain colour) in hall and bedrooms, and for things of that style.\n'
+       'Every room in a "new" step may also carry "color","accent","cloth" as "#rrggbb" and "floor". For the present house use {"op":"look","room","color","accent","cloth","floor"}.\n'
+       'If there is a plan or any ROOM, return ONE "new" step with the whole house: every room of the plan and every ROOM listed, joined where they are the same room. If there are only LOOK photos, change the present house instead.\n')
+
+
+def declared(d):
+    """Rooms the person listed with their photos: the type and size they gave always win."""
+    return [r for r in (d.get('wish') or [])[:16] if isinstance(r, dict) and r.get('type') in TYPES]
+
+
+def fit(steps, wish, style):
+    """Puts every listed room into the new house, with the size typed for it, and the chosen look on top."""
+    new = next((s for s in steps if s['op'] == 'new'), None)
+    if wish and not new:
+        new = {'op': 'new', 'rooms': []}
+        steps = [new] + [s for s in steps if s['op'] not in ('new', 'room')]
+    if not new:
+        return steps
+    used = set()
+    for w in wish:
+        same = [i for i, r in enumerate(new['rooms']) if r['type'] == w['type'] and i not in used]
+        i = next((i for i in same if w.get('l') and new['rooms'][i].get('l') == w['l'] and new['rooms'][i].get('w') == w.get('w')), same[0] if same else None)
+        if i is None:
+            if len(new['rooms']) >= 20:
+                break
+            new['rooms'].append({'type': w['type'], 'furnish': True, 'things': []})
+            i = len(new['rooms']) - 1
+        used.add(i)
+        r = new['rooms'][i]
+        if w.get('l') and w.get('w'):
+            if (r.get('l'), r.get('w')) != (w['l'], w['w']) and (r.get('l'), r.get('w')) != (w['w'], w['l']):
+                r['l'], r['w'] = w['l'], w['w']
+        for k in ('color', 'floor'):
+            if w.get(k) and not r.get(k):
+                r[k] = w[k]
+    for r in new['rooms']:
+        if r['type'] in ('hall', 'bedroom', 'kids', 'dining'):
+            for k in ('accent', 'cloth'):
+                if style.get(k) and not r.get(k):
+                    r[k] = style[k]
+    return steps
+
+
+def from_photos(d, rooms):
+    text, wish, st = str(d.get('text') or '')[:1500], declared(d), d.get('style') if isinstance(d.get('style'), dict) else {}
+    pics, said = (d.get('photos') or [])[:12], ['The person says: ' + text]
+    for i, w in enumerate(wish):
+        said.append('ROOM %d is a %s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else ''))
+    steps, by = None, 'rules'
+    if pics and os.environ.get('GEMINI_API_KEY'):
+        parts = [{'text': '\n'.join(said)}]
+        for p in pics:
+            m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(p.get('image') if isinstance(p, dict) else ''))
+            if m:
+                parts += [{'text': {'plan': 'PLAN photo:', 'room': 'Photo of ROOM %s:' % (p.get('n') if isinstance(p.get('n'), int) else ''), 'look': 'LOOK photo:'}.get(p.get('as'), 'LOOK photo:')}, {'inline_data': {'mime_type': m.group(1), 'data': m.group(2)}}]
+        try:
+            steps, by = tidy(ask([{'text': prompt(rooms, False) + '\nA floor plan: l = size left to right, w = size top to bottom, x, y = the top-left corner of the room in feet from the plan\'s top-left corner. Read the sizes written on it.\n' + PIC}, *parts], 50).get('steps') or [], rooms), 'ai'
+        except Exception as e:
+            print('naap photos', type(e).__name__)
+    if not steps:
+        by, made = 'rules', bool(wish)
+        t = plain(text)
+        steps = tidy((whole(t) if spots(ROOMS, t) or re.search(r'\d\s*(?:bhk|b\.h\.k|बीएचके|बी\s*एच\s*के)', t) else []) if made or not rooms else rules(text, rooms, d.get('here')) if text else [], rooms)
+    clean = lambda L: (tidy([{'op': 'new', 'rooms': L}], rooms) or [{'rooms': []}])[0]['rooms']
+    look = (clean([{'type': 'hall', **st}]) or [{}])[0]
+    steps = fit(steps, clean(wish), look)
+    new = next((s for s in steps if s['op'] == 'new'), None)
+    if new and by == 'rules':       # "study table in the bedroom": the thing goes to the room named in the same phrase
+        for part in re.split(r'[,.;]|\band\b|\baur\b|और|आणि', plain(text)):
+            kinds, things = {x[2] for x in spots(ROOMS, part)}, [x[2] for x in spots(STUFF, part)]
+            r = next((r for r in new['rooms'] if len(kinds) == 1 and r['type'] in kinds), None)
+            for k in things if r else []:
+                for q in new['rooms']:
+                    if q is not r and k in q['things']:
+                        q['things'].remove(k)
+                if k not in r['things']:
+                    r['things'].append(k)
+    if not any(s['op'] in ('new', 'look') for s in steps) and (look.get('accent') or look.get('cloth')):
+        steps += [{'op': 'look', 'room': r['id'], **{k: look[k] for k in ('accent', 'cloth') if look.get(k)}} for r in rooms if r['type'] in ('hall', 'bedroom', 'kids', 'dining')]
+    return {'steps': steps, 'by': by, 'missed': bool(d.get('plan')) and by == 'rules'}
+
+
 def understand(d):
     rooms = [{'id': str(r.get('id'))[:12], 'type': r.get('type') if r.get('type') in TYPES else 'hall', 'name': str(r.get('name') or '')[:40], 'l': r.get('l'), 'w': r.get('w'), 'things': [k for k in (r.get('things') or []) if k in THINGS][:60]}
              for r in (d.get('rooms') or [])[:20] if isinstance(r, dict)]
+    if any(d.get(k) for k in ('photos', 'wish', 'style')):
+        return from_photos(d, rooms)
     text, img, parts = str(d.get('text') or '')[:1500], d.get('image'), None
     if img:
         m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(img))

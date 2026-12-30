@@ -7,12 +7,17 @@ import { NAMES } from './shared.js';
 import { arrange, attach, furnish, mirror, spot } from './plan.js';
 const KIN = [['sofa3', 'sofa2', 'sofal'], ['bed', 'bedq', 'bed1', 'bunk'], ['wardrobe', 'sliding', 'almirah'], ['dine4', 'dine6'], ['plant', 'bigplant'], ['basin', 'basinp'], ['wc', 'indianwc'], ['tube', 'light', 'pendant'], ['counter', 'drawerunit']], kin = k => KIN.find(g => g.includes(k)) || [k];
 /** rooms: the present house (changed in place). H: helpers {finish, resized, link, name, t}. Returns {rooms, notes, guess, room}. */
+const CLOTH = /^(sofa|armchair|bed|bunk|diwan|curtain|rug)/;
+/** Paint, floor, one feature wall and the cloth colour of a room. */
+function dress(r, o, H) { if (o.color) for (let i = 0; i < 4; i++) { r.col[i] = o.color; H.finish(r, i, 'p', true); } if (o.accent) { const bed = r.things.find(x => /^(bed|bunk|sofa)/.test(x.k)), i = bed ? Math.max(0, [0, 270, 180, 90].indexOf(((bed.a % 360) + 360) % 360)) : 0; r.col[i] = o.accent; H.finish(r, i, 'p', true); } if (o.floor) { r.floor = o.floor; r.work.floor_tile = !['wood', 'dark', 'bare'].includes(o.floor); if (r.tint?.f) r.tint.f = ''; } if (o.cloth) for (const x of r.things) if (CLOTH.test(x.k) && x.k !== 'bedside') x.c = o.cloth; }
+const dots = o => ['color', 'accent', 'cloth'].filter(k => o[k]).map(k => `<i class="dotc" style="background:${o[k]}"></i>`).join(' ');
 export function carry(rooms, steps, H) {
   const { t, name } = H, notes = [], guess = []; let R = rooms, at = null; const n = k => t('n_' + k), find = id => R.find(r => r.id === id), W = i => t('wallN', { x: NAMES[i] }), say = (r, s, ok = true) => { notes.push({ s: `${r.name}: ${s}`, ok }); at = r.id; };
   for (const s of steps) {
-    if (s.op === 'new') { R = arrange(s.rooms, name); s.rooms.forEach((o, i) => { if (!o.l || !o.w) guess.push(R[i].id); }); notes.push({ s: t('tkNew', { n: R.length }), ok: true }); at = (R.find(r => r.type === 'hall') || R[0]).id; continue; }
-    if (s.op === 'room') { if (R.length >= 20) continue; const r = attach(R, s, name, s.near); R.push(r); if (!s.l) guess.push(r.id); say(r, t('tkRoom')); continue; }
+    if (s.op === 'new') { R = arrange(s.rooms, name); s.rooms.forEach((o, i) => dress(R[i], o, H)); s.rooms.forEach((o, i) => { if (!o.l || !o.w) guess.push(R[i].id); }); notes.push({ s: t('tkNew', { n: R.length }), ok: true }); s.rooms.forEach((o, i) => { if (dots(o) || o.floor) notes.push({ s: `${R[i].name}: ${dots(o)}${o.floor ? ' ' + t('fl_' + o.floor) : ''}`, ok: true }); }); at = (R.find(r => r.type === 'hall') || R[0]).id; continue; }
+    if (s.op === 'room') { if (R.length >= 20) continue; const r = attach(R, s, name, s.near); R.push(r); dress(r, s, H); if (!s.l) guess.push(r.id); say(r, t('tkRoom')); continue; }
     const r = find(s.room); if (!r) continue; const all = s.wall == null ? [0, 1, 2, 3] : [s.wall];
+    if (s.op === 'look') { dress(r, s, H); say(r, dots(s)); }
     if (s.op === 'drop') { R.splice(R.indexOf(r), 1); notes.push({ s: `${r.name}: ${t('tkGone')}`, ok: true }); at = R[0]?.id; }
     if (s.op === 'size') { for (const k of ['l', 'w', 'h']) if (s[k]) { const old = r[k]; r[k] = s[k]; H.resized(r, k, old); } say(r, `${ftText(r.l)} × ${ftText(r.w)} × ${ftText(r.h)}`); }
     if (s.op === 'add') for (let i = 0; i < s.n && r.things.length < 60; i++) { const o = spot(r, s.k, s.wall), bad = o.tight; delete o.tight; delete o.mid; if (bad) { say(r, t('dzTight', { n: n(s.k) }), false); break; } if (THINGS[s.k].fit) r.work.wardrobe = true; r.things.push(o); if (!i) say(r, `+ ${n(s.k)}${s.n > 1 ? ' × ' + s.n : ''}`); }

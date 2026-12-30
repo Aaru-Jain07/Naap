@@ -25,6 +25,7 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 
 ![A sentence turned into a plan](docs/say.jpg)
 
+- **Design from my photos**: the page asks for a floor plan, a corner photo of each room with its size, looks you like, and anything else in words. With `GEMINI_API_KEY`, Gemini reads the pictures; the room type and size you typed always win. Without it the photos never leave the phone: the browser reads only wall, floor and cloth colours, and the rooms come from your list.
 - With `GEMINI_API_KEY`, Gemini understands free speech and floor plan photos. Without it, fixed rules in `naap/talk.py` read common sentences in English, Hinglish, Hindi and Marathi.
 - Either way the answer is only a list of allowed steps. `tidy()` drops unknown rooms, things and sizes, and `web/js/talk.js` checks each step again. One tap undoes it all.
 - AI never works out an area or an amount.
