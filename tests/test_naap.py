@@ -129,11 +129,23 @@ class Api(unittest.TestCase):
         ts = [threading.Thread(target=call, args=('POST', con + '/act', {'type': 'answer', 'surfaces': ['r1:p%d' % i], 'state': 'ok'})) for i in range(4)]
         [t.start() for t in ts]; [t.join() for t in ts]
         v = call('GET', con)[1]; self.assertTrue(v['check']['all']); self.assertTrue(v['sealed'])
+    def test_snags_need_both(self):
+        r = self.make(); own, con = r['owner'], r['contractor']
+        self.assertEqual(call('POST', '/api/jobs/%s/act' % con, {'type': 'snag', 'label': 'x'})[0], 400)
+        g = call('POST', '/api/jobs/%s/act' % own, {'type': 'snag', 'label': 'Patch near switch'})[1]['job']['snags'][0]
+        self.assertEqual(call('POST', '/api/jobs/%s/act' % own, {'type': 'snag_ok', 'id': g['id']})[0], 400)
+        self.assertEqual(call('POST', '/api/jobs/%s/act' % con, {'type': 'snag_fixed', 'id': g['id']})[1]['job']['snags'][0]['state'], 'fixed')
+        self.assertEqual(call('POST', '/api/jobs/%s/act' % own, {'type': 'snag_ok', 'id': g['id']})[1]['job']['snags'][0]['state'], 'ok')
+
     def test_changed_history_shows(self):
         ref, raw = app.load(self.make()['owner']); j = json.loads(raw); self.assertTrue(app.seal(j)); j['log'][0]['data']['billed'] = 1; self.assertFalse(app.seal(j))
     def test_photo_off_without_key(self): self.assertEqual(call('POST', '/api/read', {'image': 'data:image/png;base64,AAAA'})[0], 501)
 
 class Parity(unittest.TestCase):
+    def test_every_language_is_complete(self):
+        r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'words.mjs')], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_browser_and_server_agree(self):
         rnd, jobs = random.Random(7), []
         for _ in range(400):

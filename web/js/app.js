@@ -1,28 +1,29 @@
 import { $, $$, LOGO, api, area, copy, esc, feet, ftText, mem, money, pack, toast, uid, unpack } from './ui.js';
-import { apply, lang, langBar, t } from './i18n.js';
+import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, boxes, check, lineArea, material, progress, quotes } from './measure.js';
 import { NAMES, extrasHTML, formula, logHTML, roomLabel, shrink, states, stepsHTML, surfName, unit } from './shared.js';
 import { RoomView } from './views.js';
 import { PAINTS } from './wallart.js';
 import { INCHI, chat } from './inchi.js';
+import { fresh, tour } from './tour.js';
+import { photoMeasure } from './photo.js';
+import { home } from './sample.js';
 import qrcode from '../vendor/qrcode.mjs';
 
 $('#logo').insertAdjacentHTML('afterbegin', LOGO); apply();
 const P = $('#panel'), qs = new URLSearchParams(location.search);
 const newRoom = (name, l = 12, w = 10, h = 10) => ({ id: uid(), name, l, w, h, tileH: 0, proofH: 1, items: [], work: { wall_paint: true }, openings: [{ id: uid(), wall: 3, type: 'door', w: 3, h: 7 }] });
-const newJob = () => ({ key: uid() + uid(), title: '', rooms: [newRoom(t('hall'))], rule: { deduct: 'unsaid' }, bill: { lines: [], total: 0, paid: 0 }, answers: {}, extras: [], log: [], quotes: [], done: {}, payments: [], upi: '', plan: [30, 40, 30], mat: { cover: 130, coats: 2, tw: 24, th: 24, per: 4 }, colour: PAINTS[0], step: 1, at: Date.now() });
+const newJob = () => ({ key: uid() + uid(), title: '', rooms: [newRoom(t('hall'))], rule: { deduct: 'unsaid' }, bill: { lines: [], total: 0, paid: 0 }, answers: {}, extras: [], log: [], quotes: [], done: {}, payments: [], upi: '', snags: [], plan: [30, 40, 30], mat: { cover: 130, coats: 2, tw: 24, th: 24, per: 4 }, colour: PAINTS[0], step: 1, at: Date.now() });
 function sampleJob() {
   const j = newJob(); j.sample = true; j.rule.deduct = 'yes'; j.step = 4;
-  j.rooms = [{ ...newRoom(t('hall'), 14, 12, 10), work: { wall_paint: true, ceiling_paint: true }, openings: [{ id: 'a', wall: 0, type: 'window', w: 5, h: 4 }, { id: 'b', wall: 3, type: 'door', w: 3, h: 7 }, { id: 'c', wall: 1, type: 'window', w: 4, h: 4 }] }, { ...newRoom(t('bedroom'), 12, 11, 10), work: { wall_paint: true, ceiling_paint: true }, openings: [{ id: 'a', wall: 3, type: 'door', w: 3, h: 7 }, { id: 'b', wall: 0, type: 'window', w: 4, h: 4 }] }];
-  j.bill = { lines: [{ id: 'l1', kind: 'wall_paint', label: 'Wall painting', qty: 980, rate: 24, amount: 23520 }, { id: 'l2', kind: 'ceiling_paint', label: 'Ceiling', qty: 300, rate: 18, amount: 5400 }, { id: 'l3', kind: 'other', label: 'Window grill polish', qty: 0, rate: 0, amount: 1800, ok: true }], total: 30720, paid: 10000 };
-  j.quotes = [{ id: 'q1', name: 'Shree Painting', basis: 'measured', rate: 24, has: { putty: true, primer: true, coat2: true, material: true } }, { id: 'q2', name: 'Raju bhai', basis: 'carpet', rate: 105, has: { putty: true, primer: true, coat2: true, material: true } }, { id: 'q3', name: 'Quick Paints', basis: 'lump', rate: 24500, has: { putty: false, primer: true, coat2: true, material: true } }];
+  Object.assign(j, home(t('hall'), t('bedroom')));
   return j;
 }
-const fix = j => { const d = newJob(); for (const k of ['quotes', 'done', 'payments', 'upi', 'plan', 'mat', 'colour']) j[k] ??= d[k]; for (const r of j.rooms) { r.items ??= []; r.proofH ??= 1; } return j; };
+const fix = j => { const d = newJob(); for (const k of ['quotes', 'done', 'payments', 'upi', 'snags', 'plan', 'mat', 'colour']) j[k] ??= d[k]; for (const r of j.rooms) { r.items ??= []; r.proofH ??= 1; } return j; };
 let all = mem.get('jobs', []), job, ri = 0, chk, V, sel = null, busy = false, poll;
 if (!Array.isArray(all)) all = [];
 const h = qs.get('j'); job = qs.get('sample') ? (all.find(j => j.sample && !j.token) || sampleJob()) : all.find(j => j.key === (h || mem.get('last', ''))) || all[0] || newJob(); all.forEach(fix); fix(job);
-if (qs.get('sample')) job.step = 4;
+if (qs.get('sample')) job.step = Math.min(5, +qs.get('step') || (qs.get('demo') ? 1 : 4));
 history.replaceState(null, '', '/app' + location.hash);
 
 const room = () => job.rooms[ri = Math.min(ri, job.rooms.length - 1)];
@@ -32,7 +33,7 @@ let st; function save(push = true) {
   if (!mem.set('jobs', all.slice(0, 40))) toast(t('offline')); mem.set('last', job.key);
   if (push && job.token) { clearTimeout(st); job.dirty = true; st = setTimeout(sync, 700); }
 }
-function take(r) { const { answers, extras, log, v, rooms, rule, bill, done, payments, upi } = r.job; Object.assign(job, { answers, extras, log, v, done, payments, upi }); if (!job.dirty) Object.assign(job, { rooms, rule, bill }); job.sealed = r.sealed; }
+function take(r) { const { answers, extras, log, v, rooms, rule, bill, done, payments, upi, snags } = r.job; Object.assign(job, { answers, extras, log, v, done, payments, upi, snags: snags || [] }); if (!job.dirty) Object.assign(job, { rooms, rule, bill }); job.sealed = r.sealed; }
 async function sync() { if (!job.token || !job.dirty || busy) return; const j = job; busy = true; try { j.dirty = false; const r = await api('/jobs/' + j.token, body(), 'PUT'); if (j === job) take(r); save(false); if (job.step > 2) draw(); else view(); } catch (e) { if (e.stale) { toast(t('stale')); const r = await api('/jobs/' + j.token).catch(() => null); if (r && j === job) { take(r); draw(); } } else { j.dirty = true; if (e.offline) toast(t('offline')); else toast(e.message); } } finally { busy = false; } }
 async function pull() { if (!job.token || document.hidden || busy) return; if (job.dirty) return sync(); const j = job; try { const r = await api('/jobs/' + j.token); if (j === job && r.job.v !== j.v && !j.dirty) { take(r); save(false); if (job.step > 2) draw(); else view(); } } catch { /* tries again */ } }
 
@@ -44,12 +45,13 @@ function view() {
 const chips = () => job.rooms.length > 1 || job.step === 1 ? `<div class="chips">${job.rooms.map((r, i) => `<button class="chip" data-room="${i}" aria-pressed="${i === ri}">${esc(r.name)}</button>`).join('')}${job.step === 1 ? `<button class="chip" data-do="addroom">+ ${t('addroom')}</button>` : ''}</div>` : '';
 const foot = (n, label) => `<div class="foot">${n > 1 ? `<button class="btn line" data-step="${n - 1}">${t('back')}</button>` : ''}${n < 5 ? `<button class="btn tape" data-step="${n + 1}">${label || t('next')}</button>` : `<a class="btn tape" href="/slip?j=${job.key}" target="_blank">${t('slipB')}</a>`}</div>`;
 const F = (label, name, val, x = '') => `<label class="f">${label}<input name="${name}" value="${esc(val)}" inputmode="text" autocomplete="off" ${x}></label>`;
+const snagBox = () => `<div class="grp" id="snags"><h3>${t('snagH')}</h3><p class="lead">${t('snagL')}</p>${job.snags.map(g => `<div class="surf"><div><b>${esc(g.label)}</b><small class="${g.state === 'ok' ? 'good' : g.state === 'open' ? 'bad' : ''}">${t('sg_' + g.state)}</small></div>${g.state === 'fixed' ? `<span class="acts"><button class="btn small" data-snag="ok" data-id="${g.id}">${t('sgOk')}</button><button class="btn small line" data-snag="again" data-id="${g.id}">${t('sgNo')}</button></span>` : ''}</div>`).join('')}<form class="three" id="sf" style="grid-template-columns:1fr auto"><label class="f">${t('label')}<input name="label" maxlength="80" required placeholder="${esc(t('snagP'))}"></label><button class="btn small line">${t('snagAdd')}</button></form></div>`;
 
 function stepRooms() {
   const r = room(), W = [0, 1, 2, 3].map(i => t('wallN', { x: NAMES[i] }));
   return `<h2>${t('roomsH')}</h2><p class="lead">${t('roomsL')}</p>${chips()}
   <div class="say"><label class="f">${t('sayH')}<textarea id="say" rows="2" maxlength="300" placeholder="${esc(t('sayP'))}"></textarea></label><button class="btn small line" data-do="mic">${t('speak')}</button><button class="btn small" data-do="say">${t('fill')}</button></div>
-  <div style="height:1.1rem"></div>${F(t('rname'), 'name', r.name, 'maxlength="40"')}<div class="dims" style="margin-top:.8rem">${F(t('L'), 'l', ftText(r.l))}${F(t('W'), 'w', ftText(r.w))}${F(t('H'), 'h', ftText(r.h))}</div>
+  <div style="height:1.1rem"></div>${F(t('rname'), 'name', r.name, 'maxlength="40"')}<div class="dims" style="margin-top:.8rem">${F(t('L'), 'l', ftText(r.l))}${F(t('W'), 'w', ftText(r.w))}${F(t('H'), 'h', ftText(r.h))}</div><button class="btn small line" data-do="photo" style="margin-top:.7rem">${t('pmB')}</button>
   <div class="grp"><h3>${t('opens')}</h3>${r.openings.map((o, i) => `<div class="op" data-op="${i}"><label class="f">${t('type')}<select name="otype"><option value="door" ${o.type === 'door' ? 'selected' : ''}>${t('door')}</option><option value="window" ${o.type !== 'door' ? 'selected' : ''}>${t('window')}</option></select></label><label class="f">${t('onwall')}<select name="owall">${W.map((n, k) => `<option value="${k}" ${o.wall === k ? 'selected' : ''}>${NAMES[k]}</option>`).join('')}</select></label>${F(t('W'), 'ow', ftText(o.w))}${F(t('H'), 'oh', ftText(o.h))}<button class="x" data-delop="${i}" aria-label="${t('del')}">×</button></div>`).join('')}
   <div class="acts"><button class="btn small line" data-do="door">${t('adddoor')}</button><button class="btn small line" data-do="window">${t('addwin')}</button></div></div>
   <div class="grp"><h3>${t('workH')}</h3><div class="chips">${KINDS.slice(0, 8).map(k => `<button class="chip" data-work="${k}" aria-pressed="${!!r.work[k]}">${t(k)}</button>`).join('')}</div>${r.work.wall_tile ? F(t('tileH'), 'tileH', ftText(r.tileH || 7), 'style="max-width:9rem"') : ''}${r.work.waterproof ? F(t('proofH'), 'proofH', ftText(r.proofH || 1), 'style="max-width:9rem"') : ''}
@@ -73,7 +75,7 @@ function stepQuotes() {
 const quoOut = (r, q) => r.total ? `<div class="out"><b>${money(r.total)}</b><span>${t('perft', { m: '₹' + r.per })}</span>${q.best === r.id ? `<span class="best">${t(q.like ? 'lowest' : r.missing.length ? 'lowest' : 'lowfull')}</span>` : ''}</div>${r.missing.length ? `<p class="bad" style="margin-top:.3rem">${t('notin', { x: r.missing.map(k => t({ material: 'materialW' }[k] || k)).join(', ') })}</p>` : ''}` : '';
 const linkBox = () => !job.link ? `<button class="btn tape wide" data-do="link" ${chk.count ? '' : 'disabled'}>${t('makelink')}</button>` : `<div class="share"><div class="qr" ${job.token ? '' : 'hidden'}>${job.token ? qr(job.link) : ''}</div><div style="${job.token ? '' : 'grid-column:1/3'}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(message())}">${t('wa')}</a><button class="btn small line" data-do="copylink">${t('copylink')}</button><a class="link" target="_blank" rel="noopener" href="${esc(job.link)}">${t('tryhis')}</a></div></div>${job.token ? '' : `<p class="note">${t('carry')}</p>`}`;
 function stepWork() {
-  const p = progress(job); return `<h2>${t('workT')}</h2><p class="lead">${t('workL')}</p>${linkBox()}<div class="grp"><h3>${t('stepsN', { n: p.done, m: p.want })}</h3><div class="meter"><i style="width:${p.want ? p.done / p.want * 100 : 0}%"></i></div>${chips()}${stepsHTML(job, chk, room().id)}</div><div class="grp"><h3>${t('extraH')}</h3><p class="lead">${t('extraL')}</p>${job.link ? extrasHTML(job.extras, 'owner') : `<p>${t('linkfirst')}</p>`}</div>${foot(3)}`;
+  const p = progress(job); return `<h2>${t('workT')}</h2><p class="lead">${t('workL')}</p>${linkBox()}<div class="grp"><h3>${t('stepsN', { n: p.done, m: p.want })}</h3><div class="meter"><i style="width:${p.want ? p.done / p.want * 100 : 0}%"></i></div>${chips()}${stepsHTML(job, chk, room().id)}</div>${snagBox()}<div class="grp"><h3>${t('extraH')}</h3><p class="lead">${t('extraL')}</p>${job.link ? extrasHTML(job.extras, 'owner') : `<p>${t('linkfirst')}</p>`}</div>${foot(3)}`;
 }
 function stepBill() {
   const b = job.bill;
@@ -108,7 +110,7 @@ function stepAgree() {
 }
 function payBox() {
   if (!chk.billed) return ''; const names = ['st1', 'st2', 'st3'], base = chk.sure, upi = job.upi;
-  return `<div class="grp"><h3>${t('payH')}</h3><dl class="tot"><dt>${t('sure')}</dt><dd>${money(chk.sure)}</dd><dt>${t('minus')}</dt><dd>${money(chk.paid)}</dd><dt><b>${t('nowpay')}</b></dt><dd>${money(chk.now)}</dd></dl>
+  const op = job.snags.filter(g => g.state !== 'ok').length; return `<div class="grp" id="paybox"><h3>${t('payH')}</h3>${op ? `<p class="note bad">${t('snagWarn', { n: op })}</p>` : ''}<dl class="tot"><dt>${t('sure')}</dt><dd>${money(chk.sure)}</dd><dt>${t('minus')}</dt><dd>${money(chk.paid)}</dd><dt><b>${t('nowpay')}</b></dt><dd>${money(chk.now)}</dd></dl>
   <h3 style="margin-top:1.3rem">${t('planH')}</h3><p class="lead">${t('planL')}</p>${job.plan.map((p, i) => { const amt = Math.min(chk.now, Math.round(base * p / 100)); return `<div class="stg"><span><b>${t(names[i])}</b></span><label><input name="plan${i}" value="${p}" inputmode="numeric" aria-label="${t(names[i])} %"></label><b>${money(base * p / 100)}</b>${amt > 0 ? `<div class="acts">${upi ? `<a class="btn small" href="${esc(upiLink(amt))}">${t('openupi')}</a>` : ''}<button class="btn small line" data-paid="${amt}" data-label="${esc(t(names[i]))}">${t('ipaid')}: ${money(amt)}</button></div>` : ''}</div>`; }).join('')}
   <p class="lead" style="margin-top:.8rem">${upi ? `${t('upiL').replace(/^\S+\s/, '')}: <b>${esc(upi)}</b>. ${t('checkname')}` : t('noupi')}</p>
   <form class="three" id="pf" style="grid-template-columns:1fr auto"><label class="f">${t('other_amt')}<input name="amount" inputmode="decimal" required></label><button class="btn small line">${t('ipaid')}</button></form>
@@ -120,14 +122,14 @@ function qr(s) { const q = qrcode(0, 'M'); q.addData(s); q.make(); return q.crea
 function draw(top) {
   const keep = document.activeElement, id = keep?.name && P.contains(keep) ? [keep.name, keep.closest('[data-op],[data-ln]')?.outerHTML.slice(0, 40)] : null, sc = P.scrollTop;
   if (id && !top && job.step > 2) { chk = check(job); view(); return; }
-  view(); const s = job.step;
+  view(); const s = job.step; document.body.dataset.s = s;
   P.innerHTML = `<div class="tapebar" style="--n:${s}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= s ? 'on' : ''}" data-step="${i}" ${i === s ? 'aria-current="step"' : ''}>${t('k5').split('|')[i - 1]}</button>`).join('')}</div>` + [stepRooms, stepQuotes, stepWork, stepBill, stepAgree][s - 1]();
   P.scrollTop = top ? 0 : sc;
 }
-const setStep = n => { job.step = n; sel = null; V?.measure(null); save(false); draw(true); if (innerWidth < 901) scrollTo({ top: 0, behavior: 'smooth' }); };
+const setStep = n => { job.step = n; sel = null; V?.measure(null); save(false); draw(true); if (innerWidth < 901) scrollTo({ top: 0, behavior: 'smooth' }); greet(); };
 
 P.addEventListener('input', e => {
-  const el = e.target, n = el.name, v = el.value, r = room(); if (!n || el.closest('#xf, #pf')) return;
+  const el = e.target, n = el.name, v = el.value, r = room(); if (!n || el.closest('#xf, #pf, #sf')) return;
   const dim = (o, k, lo, hi, txt = v) => { const x = feet(txt), ok = x >= lo && x <= hi; el.classList.toggle('bad', !ok); el.setAttribute('aria-invalid', !ok); if (ok) o[k] = x; return ok; };
   const num = () => { const x = parseFloat(v.replace(/[₹,\s]/g, '')); return x >= 0 && x < 1e8 ? x : 0; };
   const op = el.closest('[data-op]'), ln = el.closest('[data-ln]'), it = el.closest('[data-it]'), qu = el.closest('[data-q]');
@@ -155,17 +157,19 @@ P.addEventListener('click', async e => {
   if (d.delit) { r.items.splice(+d.delit, 1); save(); return draw(); }
   if (d.delq) { job.quotes.splice(+d.delq, 1); save(); return draw(); }
   if (d.has) { const x = job.quotes[b.closest('[data-q]').dataset.q]; x.has[d.has] = !x.has[d.has]; save(); return draw(); }
+  if (d.snag) return act({ type: 'snag_' + d.snag, id: d.id });
   if (d.paid) return act({ type: 'pay', amount: +d.paid, label: d.label });
   if (d.pic) return showPic(d.pic);
   if (d.okline) { job.bill.lines.find(l => l.id === d.okline).ok = b.checked; save(); return draw(); }
   if (d.settle) return act({ type: 'settle', surface: d.settle, take: !!d.take });
   if (d.x) return act({ type: 'extra_answer', id: d.x, yes: !!d.yes });
   switch (d.do) {
-    case 'addroom': job.rooms.push(newRoom(`${t('rname') === 'Name' ? 'Room' : t('t1')} ${job.rooms.length + 1}`)); ri = job.rooms.length - 1; save(); return draw();
+    case 'addroom': job.rooms.push(newRoom(`${t('k5').split('|')[0]} ${job.rooms.length + 1}`)); ri = job.rooms.length - 1; save(); return draw();
     case 'delroom': job.rooms.splice(ri, 1); ri = 0; save(); return draw();
     case 'door': case 'window': r.openings.push({ id: uid(), wall: d.do === 'door' ? 3 : 0, type: d.do, w: d.do === 'door' ? 3 : 4, h: d.do === 'door' ? 7 : 4 }); save(); return draw();
     case 'ward': r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw();
     case 'addquo': job.quotes.push({ id: uid(), name: '', basis: 'measured', rate: 0, has: { putty: true, primer: true, coat2: true, material: true } }); save(); return draw();
+    case 'photo': return photoMeasure($('#dlg'), (k, w, hh) => { const r = room(); r[k] = Math.min(100, Math.max(2, w)); r.h = Math.min(30, Math.max(5, hh)); save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(k === 'l' ? 0 : 1)); });
     case 'say': return say($('#say').value);
     case 'mic': return mic(b);
     case 'addline': job.bill.lines.push({ id: uid(), kind: 'wall_paint', label: '', qty: 0, rate: 0, amount: 0 }); save(); return draw();
@@ -176,7 +180,7 @@ P.addEventListener('click', async e => {
     case 'link': return makeLink(b);
   }
 });
-P.addEventListener('submit', e => { if (e.target.id === 'pf') { e.preventDefault(); const a = parseFloat(e.target.amount.value.replace(/[₹,\s]/g, '')); if (a > 0) act({ type: 'pay', amount: a, label: '' }); return; } if (e.target.id !== 'xf') return; e.preventDefault(); const f = e.target, a = parseFloat(f.amount.value.replace(/[₹,\s]/g, '')); if (!(a > 0)) return f.amount.focus(); act({ type: 'extra', label: f.label.value, amount: a }); });
+P.addEventListener('submit', e => { if (e.target.id === 'pf') { e.preventDefault(); const a = parseFloat(e.target.amount.value.replace(/[₹,\s]/g, '')); if (a > 0) act({ type: 'pay', amount: a, label: '' }); return; } if (e.target.id === 'sf') { e.preventDefault(); return act({ type: 'snag', label: e.target.label.value }); } if (e.target.id !== 'xf') return; e.preventDefault(); const f = e.target, a = parseFloat(f.amount.value.replace(/[₹,\s]/g, '')); if (!(a > 0)) return f.amount.focus(); act({ type: 'extra', label: f.label.value, amount: a }); });
 P.addEventListener('change', e => { if (e.target.id === 'photo' && e.target.files[0]) photo(e.target.files[0]); });
 
 async function say(text) {
@@ -185,7 +189,7 @@ async function say(text) {
   save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(0)); toast(t('filled'));
 }
 function mic(b) {
-  const S = window.SpeechRecognition || window.webkitSpeechRecognition; if (!S) return toast(t('nomic')); const m = new S(); m.lang = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' }[lang()]; m.interimResults = true; b.disabled = true; toast(t('listening'));
+  const S = window.SpeechRecognition || window.webkitSpeechRecognition; if (!S) return toast(t('nomic')); const m = new S(); m.lang = speech(); m.interimResults = true; b.disabled = true; toast(t('listening'));
   m.onresult = e => { const x = [...e.results].map(r => r[0].transcript).join(' '); if ($('#say')) $('#say').value = x; if (e.results[e.results.length - 1].isFinal) say(x); }; m.onerror = () => toast(t('nomic')); m.onend = () => b.disabled = false; try { m.start(); } catch { toast(t('nomic')); }
 }
 async function showPic(id) { try { const r = await api(`/jobs/${job.token}/photo/${id}`), D = $('#dlg'); if (!/^data:image\/jpeg;base64,/.test(r.photo)) return; D.innerHTML = `<div class="view-ph"><img alt=""></div><button class="btn small line" style="margin-top:.8rem">${t('close')}</button>`; $('img', D).src = r.photo; D.onclick = e => { if (e.target === D || e.target.closest('button')) D.close(); }; D.showModal(); } catch (e) { toast(e.offline ? t('offline') : e.message); } }
@@ -202,28 +206,35 @@ async function makeLink(b) {
   catch (e) { if (!e.nostore && !e.offline) { toast(e.message); return draw(); } carry(); }
   save(false); draw();
 }
-function carry() { job.token = null; job.link = `${location.origin}/c#d=${pack({ k: job.key, title: job.title, rooms: job.rooms, rule: job.rule, bill: job.bill, answers: job.answers, extras: job.extras, done: job.done, payments: job.payments, upi: job.upi })}`; }
+function carry() { job.token = null; job.link = `${location.origin}/c#d=${pack({ k: job.key, title: job.title, rooms: job.rooms, rule: job.rule, bill: job.bill, answers: job.answers, extras: job.extras, done: job.done, payments: job.payments, upi: job.upi, snags: job.snags })}`; }
 const note = (what, data = {}, by = 'owner') => job.log.push({ at: new Date().toISOString(), by, what, data });
 async function act(d) {
   if (job.token) { try { if (job.dirty) await sync(); document.activeElement?.blur(); take(await api('/jobs/' + job.token + '/act', d)); save(false); draw(); } catch (e) { toast(e.offline ? t('offline') : e.message); } return; }
   if (d.type === 'settle') { const a = job.answers[d.surface]; if (d.take) { a.state = 'settled'; note('accepted', { surface: d.surface, area: a.area }); } else { delete job.answers[d.surface]; note('asked_again', { surface: d.surface }); } }
   if (d.type === 'extra') { job.extras.push({ id: uid(), label: d.label.slice(0, 80), amount: d.amount, by: 'owner', state: 'asked' }); note('extra_asked', { label: d.label, amount: d.amount }); }
   if (d.type === 'pay') { job.payments.push({ id: uid(), label: d.label, amount: d.amount, state: 'sent', at: new Date().toISOString() }); note('paid', { amount: d.amount }); }
+  if (d.type === 'snag') { job.snags.push({ id: uid(), label: d.label.slice(0, 80), state: 'open' }); note('snag', { label: d.label.slice(0, 80) }); }
+  if (d.type === 'snag_ok' || d.type === 'snag_again') { const g = job.snags.find(x => x.id === d.id); g.state = d.type === 'snag_ok' ? 'ok' : 'open'; note(d.type, { label: g.label }); }
   if (d.type === 'extra_answer') { const x = job.extras.find(x => x.id === d.id); x.state = d.yes ? 'yes' : 'no'; note('extra_' + x.state, { label: x.label }); }
   if (job.link) carry(); document.activeElement?.blur(); save(false); draw();
+}
+async function quoteIn() { // a contractor sent his quote as a link
+  const m = location.hash.match(/^#q=(.+)$/); if (!m) return; history.replaceState(null, '', '/app');
+  try { const q = unpack(m[1]), rooms = q.rooms.slice(0, 20).map(r => ({ ...newRoom(String(r.name).slice(0, 40)), ...r, id: uid() })); const r = await api('/check', { rooms, rule: { deduct: 'yes' }, bill: { lines: [] } }); if (!r) return; const j = newJob(); j.rooms = rooms; j.rule.deduct = 'yes'; j.title = String(q.cust || '').slice(0, 40); const tot = Math.max(0, +q.total || 0); j.quotes = [{ id: uid(), name: String(q.from || t('he')).slice(0, 40), basis: q.rates?.wall_paint ? 'measured' : 'lump', rate: q.rates?.wall_paint ? +q.rates.wall_paint : tot, has: { putty: true, primer: true, coat2: true, material: true } }];
+    job = j; ri = 0; job.step = 2; save(false); draw(true); toast(t('gotQuote', { n: j.quotes[0].name })); } catch { toast(t('badlink')); }
 }
 function reply() {   // his answers came back inside a link
   const m = location.hash.match(/^#r=(.+)$/); if (!m) return; history.replaceState(null, '', '/app');
   try { const r = unpack(m[1]), j = all.find(j => j.key === r.k); if (!j) return toast(t('badlink')); job = j; ri = 0; const ids = new Set(check(job).surfaces.map(s => s.id));
     for (const [k, a] of Object.entries(r.answers || {})) if (ids.has(k) && job.answers[k]?.state !== 'settled') job.answers[k] = a.state === 'fix' && a.area > 0 && a.area < 5000 ? { state: 'fix', area: +a.area, note: String(a.note || '').slice(0, 160) } : { state: 'ok' };
     for (const x of (r.extras || []).slice(0, 30)) { const o = job.extras.find(y => y.id === x.id); if (o) { if (o.by === 'owner' && ['yes', 'no'].includes(x.state)) o.state = x.state; } else if (x.by === 'contractor' && x.amount > 0 && x.amount < 1e7) job.extras.push({ id: String(x.id).slice(0, 12), label: String(x.label).slice(0, 80), amount: +x.amount, by: 'contractor', state: 'asked' }); }
-    if (/^[\w.-]{2,64}@[A-Za-z]\w{1,31}$/.test(r.upi || '')) job.upi = r.upi; for (const [k, v] of Object.entries(r.done || {})) if (ids.has(k)) job.done[k] = Object.fromEntries(Object.keys(v).slice(0, 5).map(x => [String(x).slice(0, 10), { at: '' }])); for (const p of r.payments || []) { const o = job.payments.find(y => y.id === p.id); if (o && ['got', 'no'].includes(p.state)) o.state = p.state; }
+    if (/^[\w.-]{2,64}@[A-Za-z]\w{1,31}$/.test(r.upi || '')) job.upi = r.upi; for (const [k, v] of Object.entries(r.done || {})) if (ids.has(k)) job.done[k] = Object.fromEntries(Object.keys(v).slice(0, 5).map(x => [String(x).slice(0, 10), { at: '' }])); for (const p of r.payments || []) { const o = job.payments.find(y => y.id === p.id); if (o && ['got', 'no'].includes(p.state)) o.state = p.state; } for (const g of r.snags || []) { const o = job.snags.find(y => y.id === g.id); if (o && o.state === 'open' && g.state === 'fixed') o.state = 'fixed'; }
     note('agreed', { surfaces: Object.keys(r.answers || {}).filter(k => ids.has(k) && r.answers[k].state === 'ok') }, 'contractor'); job.step = 5; save(false); toast(t('gotreply')); } catch { toast(t('badlink')); }
 }
 $('#jobs').onclick = () => {
-  const D = $('#dlg'); D.innerHTML = `<h2>${t('jobs')}</h2><p class="lead" style="color:var(--soft)">${t('saved')}</p>${all.map((j, i) => { const c = check(j); return `<div class="surf"><button class="link" data-open="${i}" style="text-align:left"><b>${esc(j.rooms.map(r => r.name).join(', '))}</b><small>${new Date(j.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}, ${money(c.billed)}${c.verdict !== 'none' ? ', ' + t(c.verdict) : ''}</small></button><button class="x" data-rm="${i}" aria-label="${t('del')}">×</button></div>`; }).join('')}<div class="acts" style="margin-top:1rem"><button class="btn small line" data-tour>${t('tour')}</button><button class="btn small tape" data-new>${t('newjob')}</button><button class="btn small line" data-close>${t('close')}</button></div>`;
+  const D = $('#dlg'); D.innerHTML = `<h2>${t('jobs')}</h2><p class="lead" style="color:var(--soft)">${t('saved')}</p>${all.map((j, i) => { const c = check(j); return `<div class="surf"><button class="link" data-open="${i}" style="text-align:left"><b>${esc(j.rooms.map(r => r.name).join(', '))}</b><small>${new Date(j.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}, ${money(c.billed)}${c.verdict !== 'none' ? ', ' + t(c.verdict) : ''}</small></button><button class="x" data-rm="${i}" aria-label="${t('del')}">×</button></div>`; }).join('')}<div class="acts" style="margin-top:1rem"><a class="btn small tape" href="/start">${t('newjob')}</a><button class="btn small line" data-close>${t('close')}</button></div>`;
   D.onclick = e => { const b = e.target.closest('button'); if (e.target === D) D.close(); if (!b) return; const go = j => { job = fix(j); ri = 0; sel = null; save(false); D.close(); draw(true); };
-    if (b.dataset.open) go(all[b.dataset.open]); else if ('new' in b.dataset) go(newJob()); else if ('tour' in b.dataset) { D.close(); tour(); } else if ('close' in b.dataset) D.close(); else if (b.dataset.rm) { if (b.dataset.sure) { const [x] = all.splice(+b.dataset.rm, 1); mem.set('jobs', all); if (x === job) { job = all[0] || newJob(); ri = 0; draw(true); } $('#jobs').click(); } else { b.dataset.sure = 1; b.textContent = t('del'); b.style.width = 'auto'; b.style.fontSize = '1rem'; b.classList.add('bad'); } } };
+    if (b.dataset.open) go(all[b.dataset.open]); else if ('close' in b.dataset) D.close(); else if (b.dataset.rm) { if (b.dataset.sure) { const [x] = all.splice(+b.dataset.rm, 1); mem.set('jobs', all); if (x === job) { job = all[0] || newJob(); ri = 0; draw(true); } $('#jobs').click(); } else { b.dataset.sure = 1; b.textContent = t('del'); b.style.width = 'auto'; b.style.fontSize = '1rem'; b.classList.add('bad'); } } };
   if (!D.open) D.showModal();
 };
 function modes() { $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); $('#shades').innerHTML = PAINTS.map(c => `<button data-c="${c}" style="background:${c}" aria-pressed="${job.colour === c}" aria-label="${t('shade')} ${c}"></button>`).join(''); $('#ask').innerHTML = INCHI + `<span>${t('inchi')}</span>`; $('#ask').setAttribute('aria-label', t('inchi')); }
@@ -231,12 +242,13 @@ $('#modes').onclick = e => { const m = e.target.dataset?.m; if (!m) return; V.sh
 $('#shades').onclick = e => { const c = e.target.dataset?.c; if (!c) return; job.colour = c; save(false); view(); modes(); };
 V = new RoomView($('#box'), { pick: k => { const r = room(), ids = chk.surfaces.filter(s => s.room === r.id), s = k[0] === 'w' ? ids.find(s => s.wall === +k[1]) : ids.find(s => (k === 'c' ? ':c' : ':f') === s.id.slice(-2)); if (!s) return; sel = s.id; V.measure(null); if (s.wall !== null) requestAnimationFrame(() => V.measure(s.wall)); view(); $('#s-' + CSS.escape(s.id.replace(':', '-')))?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); window.naapV = V;
 $('#ask').onclick = () => chat($('#chat'), () => ({ job, chk: check(job), quotes: quotes(job), p: progress(job), litres: litresText, boxes: boxText }));
-function tour() {
-  const el = document.createElement('div'); el.className = 'tour'; document.body.append(el); let i = 0; const at = ['#box', '.tapebar', '#panel', '#ask']; const end = () => { el.remove(); mem.set('toured', 1); };
-  const step = () => { const b = $(at[i]).getBoundingClientRect(), p = 6, small = innerWidth < 901, y0 = Math.max(4, b.top - p), hh = Math.min(b.height + 2 * p, innerHeight - y0 - 4); el.innerHTML = `<div class="hole" style="left:${b.left - p}px;top:${y0}px;width:${Math.min(b.width + 2 * p, innerWidth - b.left + p)}px;height:${i === 2 ? Math.min(hh, innerHeight * .5) : hh}px"></div><div class="tip" role="dialog"><p>${t('tr' + (i + 1))}</p><div class="acts"><button class="btn small line" data-s>${t('skip')}</button><button class="btn small tape" data-n>${t(i === 3 ? 'done' : 'next')}</button></div></div>`; const T = $('.tip', el), h = T.offsetHeight, w = T.offsetWidth; const cx = [b.left + b.width / 2 - w / 2, b.left, b.left - w - 18, b.left][i], cy = [b.top + b.height - h - 30, b.bottom + 18, b.top + 120, b.top - h - 16][i]; T.style.left = Math.max(12, Math.min(innerWidth - w - 12, small ? innerWidth / 2 - w / 2 : cx)) + 'px'; T.style.top = Math.max(12, Math.min(innerHeight - h - 12, small && i === 2 ? innerHeight * .8 : cy)) + 'px'; $('[data-n]', el).focus(); };
-  el.onclick = e => { if (e.target.closest('[data-s]')) end(); else if (e.target.closest('[data-n]')) { if (++i > 3) end(); else step(); } }; el.onkeydown = e => { if (e.key === 'Escape') end(); }; scrollTo(0, 0); step();
-}
+// a short guide for each step, one for a first visit, and one that walks a whole job
+const G = { 1: [['#box', 'tr1'], ['.say', 'tq1'], ['.chips:has([data-work])', 'tq2']], 2: [['.quo', 'tq3'], ['.quo .chips', 'tq4']], 3: [['[data-do=link], .share', 'tq5'], ['.stepsr', 'tq6'], ['#snags', 'snagL']], 4: [['#paste', 'tq7'], ['.plate', 'tq8']], 5: [['.surf', 'tq9'], ['#paybox', 'tq10']] };
+const guide = (first) => tour('s' + job.step, [...(first ? [['.tapebar', 'tr2']] : []), ...G[job.step], ...(first ? [['#ask', 'tr4']] : [])].map(([at, k]) => ({ at, k })));
+const demo = () => { const s = n => () => { if (job.step !== n) { job.step = n; sel = null; draw(true); } }; tour('demo', [{ at: '#box', k: 'dm1', go: s(1) }, { at: '.quo', k: 'dm2', go: s(2) }, { at: '.stepsr', k: 'dm3', go: s(3) }, { at: '.plate', k: 'dm4', go: s(4) }, { at: '.surf', k: 'dm5', go: s(5) }], { k: 'dmCon', go: () => { location.href = '/work?sample=1'; } }); };
+$('#help').textContent = '?'; $('#help').onclick = () => guide(false);
+const greet = () => { if (fresh('s' + job.step)) setTimeout(() => { if (!$('.tour') && !$('#dlg').open) guide(!Object.keys(mem.get('tours', {}) || {}).some(k => /^s\d/.test(k))); }, 700); };
 langBar($('#lang'), () => { draw(); modes(); });
-reply(); draw(true); modes(); addEventListener('hashchange', () => { reply(); draw(); });
+reply(); draw(true); quoteIn(); modes(); addEventListener('hashchange', () => { reply(); quoteIn(); draw(); });
 poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
-if (!mem.get('toured', 0) && !navigator.webdriver) setTimeout(tour, 900); if (qs.get('tour')) setTimeout(tour, 600);
+if (qs.get('demo')) setTimeout(demo, 700); else greet();

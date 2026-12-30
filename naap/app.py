@@ -117,7 +117,7 @@ def log(job, by, what, **data):
 
 
 def view(job, role):
-    out = {k: job.get(k) for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v', 'done', 'payments', 'upi')}
+    out = {k: job.get(k) for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v', 'done', 'payments', 'upi', 'snags')}
     if role == 'owner':          # the other quotes are the owner's own business
         out['quotes'] = job.get('quotes', [])
     return {'role': role, 'job': out, 'check': measure.check(job), 'sealed': seal(job)}
@@ -140,7 +140,7 @@ def change(token, fn):
     for i in range(8):
         ref, raw = load(token)
         job = json.loads(raw)
-        for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', [])):
+        for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', [])):
             job.setdefault(k, v)
         fn(job, ref['role'])
         if len(job['log']) > 400:
@@ -156,7 +156,7 @@ def create(d):
     job = clean(d)
     if not job['rooms']:
         raise Bad(400, 'Add a room first')
-    job.update(answers={}, extras=[], log=[], v=1, done={}, payments=[], upi='')
+    job.update(answers={}, extras=[], log=[], v=1, done={}, payments=[], upi='', snags=[])
     log(job, 'owner', 'made', rooms=len(job['rooms']), billed=measure.check(job)['billed'])
     jid, own, con = secrets.token_hex(12), secrets.token_urlsafe(18), secrets.token_urlsafe(18)
     st = store()
@@ -247,6 +247,19 @@ def act(token, d):
             else:
                 job['done'].setdefault(i, {})[stage] = {'at': now(), 'photo': photo}
                 log(job, role, 'did', surface=i, stage=stage, photo=hashlib.sha256(d['photo'].encode()).hexdigest()[:16] if photo else '')
+        elif t == 'snag':
+            label = s(d.get('label'), 80)
+            if role != 'owner' or not label or len(job['snags']) >= 40:
+                raise Bad(400, 'Say what needs fixing')
+            job['snags'].append({'id': secrets.token_hex(3), 'label': label, 'state': 'open'})
+            log(job, role, 'snag', label=label)
+        elif t in ('snag_fixed', 'snag_ok', 'snag_again'):
+            g = next((x for x in job['snags'] if x['id'] == d.get('id')), None)
+            who, was, to = {'snag_fixed': ('contractor', 'open', 'fixed'), 'snag_ok': ('owner', 'fixed', 'ok'), 'snag_again': ('owner', 'fixed', 'open')}[t]
+            if not g or role != who or g['state'] != was:
+                raise Bad(400, 'The other side has to do this')
+            g['state'] = to
+            log(job, role, t, label=g['label'])
         elif t == 'upi':
             u = str(d.get('upi') or '').strip()
             if role != 'contractor' or (u and not re.fullmatch(r'[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,31}', u)):
@@ -342,7 +355,7 @@ def handle(method, path, body, ip='local'):
             if method == 'GET' and not m.group(2):
                 ref, raw = load(m.group(1))
                 job = json.loads(raw)
-                for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', [])):
+                for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', [])):
                     job.setdefault(k, v)
                 return 200, view(job, ref['role'])
             limit(ip, 'edit', 240, 60)
