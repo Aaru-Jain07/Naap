@@ -9,3 +9,9 @@ for (const [l, w, h] of [[14, 11, 10], [10, 8, 9.5], [18, 13, 10.5]]) {
 }
 if (solve([shot(new Float32Array(294 * 392).fill(3), 294, 392, 300)]).ok) { bad++; console.log('a bare wall gave a size'); }
 if (bad) process.exit(1); console.log('room size from photos: maths right');
+
+// a thing marked in a photo must land on the wall and spot where it stands
+{ const { locate, gather } = await import('../web/js/spotting.js'); const I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], o = { l: 14, w: 11, h: 9, cams: [{ i: 0, q: 1, ff: 1, R: I, v: [0, 0, 0, 5, 1, 5] }, { i: 1, q: 3, ff: 1, R: I, v: [0, 0, 0, 5, 1, 6] }], shot: () => ({ W: 800, H: 600, f: 400 }) };
+  // corner 1 looks along the length, its right hand is down the plan. A picture on wall B from 3 to 5 ft, 5 to 7 ft high, is 13 ft ahead.
+  const u = y => .5 + (y - 5) / 13 * 400 / 800, v = z => .5 - (z - 5) / 13 * 400 / 600, a = locate(o, 0, 'painting', [u(3), v(7), u(5), v(5)]); if (a.wall !== 1 || Math.abs(a.s - 4) > .05 || Math.abs(a.w - 2) > .05 || Math.abs(a.z - 5) > .05) throw Error('picture on the wrong spot ' + JSON.stringify(a));
+  const b = locate(o, 1, 'painting', [.45, v(7), .55, v(5)]); if (b.wall !== 3) throw Error('the opposite corner must see the opposite wall'); const g = gather(o, [{ i: 0, k: 'ac', box: [u(3), v(8.4), u(6), v(7.4)] }]); if (g.length !== 1 || Math.abs(g[0].s - 4.5) > .1) throw Error('ac'); console.log('things marked in photos land where they stand'); }

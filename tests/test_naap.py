@@ -171,6 +171,15 @@ class Talk(unittest.TestCase):
         for x, want in [('2 BHK, hall 14 by 12, kitchen ke paas balcony', ['balcony', 'bath', 'bath', 'bedroom', 'bedroom', 'hall', 'kitchen']), ('दो बेडरूम, हॉल 15 बाय 12, रसोई के पास बालकनी', ['balcony', 'bedroom', 'bedroom', 'hall', 'kitchen']), ('Hall 14 by 12, two bedrooms 12 by 11, bathroom next to kitchen', ['bath', 'bedroom', 'bedroom', 'hall', 'kitchen'])]:
             o = self.say(x, []); R = o['steps'][0]['rooms']; self.assertEqual(sorted(r['type'] for r in R), want); self.assertEqual(o['by'], 'rules'); self.assertIn(next(r for r in R if r['type'] == 'hall')['l'], (14, 15))
             if 'balcony' in want: self.assertEqual(R[next(r for r in R if r['type'] == 'balcony')['near']]['type'], 'kitchen')
+    def test_seen_things_keep_their_place(self):
+        w = {'type': 'bedroom', 'l': 14.75, 'w': 11.5, 'h': 9.25, 'photo': True, 'seen': [{'k': 'desk', 'wall': 0, 'at': .1, 'w': 4, 'h': 2.5, 'c': '#305969', 'c2': ['#964b36', 'x'], 'fix': 1}, {'k': 'fan', 'wall': None, 'x': 7, 'y': 6, 'fix': 1}],
+             'opens': [{'type': 'window', 'wall': 3, 'x': .4, 'w': 7.75, 'h': 5.75, 'y': 1.8}, {'type': 'hole', 'wall': 3, 'x': 1, 'w': 2, 'h': 2, 'y': 0}, {'type': 'door', 'wall': True, 'x': 1, 'w': 3, 'h': 7, 'y': 0}]}
+        from naap import talk
+        r = talk.from_photos({'wish': [w]}, [])
+        r = next(s for s in (r['steps'] if isinstance(r, dict) else r[0]) if s['op'] == 'new')['rooms'][0]
+        self.assertEqual([o['type'] for o in r['opens']], ['window'])
+        self.assertEqual((r['seen'][0]['c2'], r['seen'][0]['fix'], r['seen'][1]['x'], r['seen'][1]['y']), (['#964b36'], True, 7, 6))
+
     def test_changes(self):
         for x, want in [('bedroom ki wall B par ek khidki lagao', [('window', 'b', 1)]), ('sofa hatao aur ek jhula lagao', [('remove', 'h', 'sofa3'), ('add', 'h', 'jhula')]), ('hall ko 16 by 12 karo', [('size', 'h', 16)]), ('paint the hall green', [('paint', 'h', '#a9b67c')]), ('kitchen ka floor marble karo', [('floor', 'k', 'marble')]),
                         ('bedroom 2 mein study table rakho', [('add', 'b2', 'desk')]), ('kitchen hatao', [('drop', 'k', None)]), ('बेडरूमच्या भिंत B वर खिडकी लावा', [('window', 'b', 1)]), ('बेडरूम में एसी लगाओ', [('add', 'b', 'ac')]), ('hello', [])]:

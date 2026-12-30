@@ -11,7 +11,7 @@ from .bill import DOOR, SMALL, WIN
 TYPES = ('hall', 'bedroom', 'kids', 'kitchen', 'dining', 'bath', 'toilet', 'pooja', 'study', 'balcony', 'utility', 'store', 'passage', 'shop')
 FLOORS = ('tile', 'marble', 'grey', 'red', 'wood', 'dark', 'green', 'bare')
 THINGS = ('sofa3 sofa2 sofal armchair chair stool diwan ctable side tvunit tv rug lamp plant bigplant painting clock curtain shoerack bed bedq bed1 bunk crib bedside wardrobe sliding almirah loft dresser desk '
-          'officechair bookshelf rack dine4 dine6 crockery counter drawerunit sinkunit hobunit wallcab tallunit fridge chimney microwave purifier cylinder mixer wc indianwc basin basinp mirror shower glasswall tub geyser '
+          'officechair bookshelf rack dine4 dine6 crockery counter drawerunit sinkunit hobunit wallcab tallunit sideboard falseceil fridge chimney microwave purifier cylinder mixer wc indianwc basin basinp mirror shower glasswall tub geyser '
           'bucket towel exhaust washer utilsink dryer fan light pendant tube ac cooler switches mandir jhula bench cane tulsi iron stairs pillar partition ledge shopcounter scooter').split()
 OPS = ('new', 'room', 'drop', 'size', 'add', 'remove', 'move', 'door', 'window', 'nodoor', 'nowindow', 'paint', 'tiles', 'notiles', 'floor', 'furnish', 'empty', 'look')
 
@@ -46,11 +46,15 @@ def tidy(steps, rooms):
         if isinstance(r.get('walls'), list) and len(r['walls']) == 4:
             o['walls'] = [c.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c or '')) else '' for c in r['walls']]
         o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else '',
-                      **{q: v for q in ('w', 'h') for v in [num(x.get(q), 0.3, 40)] if v is not None},
+                      **{q: v for q in ('w', 'h', 'd') for v in [num(x.get(q), 0.3, 40)] if v is not None}, **{q: v for q in ('x', 'y', 'z') for v in [num(x.get(q), 0, 100)] if v is not None}, **({'fix': True} if x.get('fix') else {}),
                       **({'c2': [c.lower() for c in x['c2'][:3] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c2'), list) else {})}
-                     for x in (r.get('seen') or [])[:16] if isinstance(x, dict) and x.get('k') in THINGS]
+                     for x in (r.get('seen') or [])[:30] if isinstance(x, dict) and x.get('k') in THINGS]
         if not o['seen']:
             del o['seen']
+        o['opens'] = [{'type': x['type'], 'wall': x['wall'], **{q: num(x.get(q), a, b) for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20))}} for x in (r.get('opens') or [])[:8]
+                      if isinstance(x, dict) and x.get('type') in ('door', 'window') and x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) and all(num(x.get(q), a, b) is not None for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20)))]
+        if not o['opens']:
+            del o['opens']
         return o
 
     def looks(r):
@@ -351,8 +355,9 @@ def fit(steps, wish, style):
             r['photo'] = True
             if w.get('seen'):
                 r['seen'] = w['seen']
-            if w.get('walls'):
-                r['walls'] = w['walls']
+            for k in ('walls', 'opens'):
+                if w.get(k):
+                    r[k] = w[k]
             if w.get('seen') or (r.get('things') and r['type'] not in ('kitchen', 'bath', 'toilet')):
                 r['furnish'] = False
     for r in new['rooms']:
@@ -367,7 +372,7 @@ def from_photos(d, rooms):
     text, wish, st = str(d.get('text') or '')[:1500], declared(d), d.get('style') if isinstance(d.get('style'), dict) else {}
     pics, said = (d.get('photos') or [])[:16], ['The person says: ' + text]
     for i, w in enumerate(wish):
-        said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:16] if isinstance(x, dict)) if w.get('seen') else ''))
+        said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:30] if isinstance(x, dict)) if w.get('seen') else ''))
     steps, by = None, 'rules'
     if pics and os.environ.get('GEMINI_API_KEY'):
         parts = [{'text': '\n'.join(said)}]

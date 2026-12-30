@@ -178,3 +178,5 @@ dialog:has(.adv){width:min(640px,94vw)}.adv h3{margin:1.1rem 0 .5rem}.adr{margin
 /* the page ends where the page ends: no bounce into empty space, no moving page behind an open box */
 html,body{overscroll-behavior:none}html:has(dialog[open]),html:has(.tour){overflow:hidden}dialog,.panel,.sheet,.chat .msgs,.msgs1{overscroll-behavior:contain}
 .dead .view{display:none}.dead .con{display:block;height:auto}.dead .panel{min-height:0;background:none;padding-bottom:2rem;max-width:40rem}
+
+.rnask{background:var(--field);border-radius:8px;padding:.8rem 1rem;margin:.6rem 0}.rnask ul{margin:.4rem 0 0;padding-left:1.1rem;line-height:1.5}

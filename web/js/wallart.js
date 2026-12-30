@@ -15,7 +15,7 @@ export const FLOORS = { tile: ['floor', 4, '#e6e1d6'], marble: ['marble', 8, '#f
 export const floorOf = r => FLOORS[r.floor] ? r.floor : r.work.floor_tile ? 'tile' : 'bare';
 export function place(room, i) {          // openings side by side, so they never overlap
   const ln = wallLen(room, i), list = (room.openings || []).filter(o => o.wall === i), tot = list.reduce((a, o) => a + o.w, 0), gap = Math.max(.15, (ln - tot) / (list.length + 1)); let x = gap;
-  return list.map(o => { const w = Math.min(o.w, ln - .2), r = { ...o, w, x: Math.max(.05, Math.min(o.x ?? x, ln - w - .1)), y: o.type === 'door' ? 0 : Math.min(SILL, Math.max(.2, room.h - o.h - .3)) }; x += o.w + gap; return r; });
+  return list.map(o => { const w = Math.min(o.w, ln - .2), r = { ...o, w, x: Math.max(.05, Math.min(o.x ?? x, ln - w - .1)), y: o.type === 'door' ? 0 : Math.min(o.y ?? SILL, Math.max(.2, room.h - o.h - .3)) }; x += o.w + gap; return r; });
 }
 function pat(g, img, ft, k, ox = 0) { const p = g.createPattern(img, 'repeat'), s = ft * k / img.width; p.setTransform(new DOMMatrix([s, 0, 0, s, ox * k, 0])); return p; }
 export function drawWall(cv, A, room, i, o) {   // o: k pixels per foot, p/t progress 0..1, pf/tf disputed, colour, holes, light
