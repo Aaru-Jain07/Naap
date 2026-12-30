@@ -43,6 +43,8 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 
 `/work` is his dashboard: money due, sizes to answer, steps left, and a list of what needs him today. He can answer from that list, and send a new quote worked out from his own rates. His customer opens it with the same walls and sizes. No app and no login.
 
+**Each side is told when the other does something:** a coat finished, a wall agreed, extra work asked, a payment sent or received. The bell shows it while Naap is open, and a notification comes when it is closed. Tapping it opens that job. The push itself is empty: the browser fetches the news with the private link, so Google or Mozilla never see what the job says.
+
 Everything is in English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil and Telugu. **What is left** shows a different list for each way in: planning, a quote in hand, work going on, a bill to check, or designing. It is worked out from the job, and a guide walks through only what is still to do. The **?** button also explains the page, read aloud if you want. Every step goes into a record where each entry carries the code of the one before it.
 
 ## How it works
@@ -70,7 +72,7 @@ The first number is for a photo taken straight on, the last for one taken 40° t
 
 The designer is in `web/js/design.js`, with the plan rules in `web/js/plan.js`, the furniture in `web/js/things.js` and the 3D in `web/js/house3d.js`. The lists of what is left are in `web/js/todo.js`. The questions are in `web/js/start.js`, the contractor's dashboard in `web/js/work.js`, photo measuring in `web/js/photo.js` and the guides in `web/js/tour.js`. The words are in `web/js/i18n.js` and `web/js/lang/`.
 
-The backend is Python with no packages: `naap/measure.py` (rules), `naap/bill.py` (bill reader), `naap/app.py` (API and roles), `naap/store.py` (storage). The browser runs the same rules in `web/js/measure.js` so the room answers while you type, and a test compares both on 400 random jobs. The walls in the app are drawn from scanned plaster by `web/js/wallart.js`; the landing mixes path-traced pictures of one hall, with the people at different work, in `web/js/hall.js`. Inchi (`web/js/inchi.js`) answers from fixed rules, not AI.
+The backend is Python with no packages: `naap/measure.py` (rules), `naap/bill.py` (bill reader), `naap/app.py` (API and roles), `naap/push.py` (notifications), `naap/store.py` (storage). The browser runs the same rules in `web/js/measure.js` so the room answers while you type, and a test compares both on 400 random jobs. The walls in the app are drawn from scanned plaster by `web/js/wallart.js`; the landing mixes path-traced pictures of one hall, with the people at different work, in `web/js/hall.js`. Inchi (`web/js/inchi.js`) answers from fixed rules, not AI.
 
 ## Put it online
 
@@ -79,14 +81,16 @@ Import the repo in Vercel. No build settings are needed. Optional keys, on the s
 | Key | What it turns on |
 |---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Live updates, photos and payment confirmations between both people. Without them the link itself carries the job |
+| `VAPID_PRIVATE_KEY` | Not needed: Naap makes its own notification key and keeps it in the storage. Set 64 hex digits here to use your own |
 | `GEMINI_API_KEY` | Better reading of bill photos |
 
 ## What is real, and what is not yet
 
 | Works now | Not yet |
 |---|---|
-| Area and money rules, 36 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
+| Area and money rules, 38 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
 | Live link between two browsers | Slanted walls |
+| Notifications to the other side, tested in Chrome with the push delivered by the test | Delivery through Google's push service to real phones. iPhone Safari only shows updates while Naap is open |
 | Links that carry the job when there is no storage | Photo reading tested on real paper bills |
 | Screens in eight languages | Every language checked by a native speaker |
 | Measuring from photos, right on two rendered walls (14 × 10 and 12 × 10 ft) and in simulation | The same on photos of real homes |

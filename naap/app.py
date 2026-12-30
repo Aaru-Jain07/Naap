@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from . import bill as billmod
 from . import measure
+from . import push
 from .store import open_store
 
 STORE = None
@@ -149,6 +150,21 @@ def load(token):
     return ref, raw
 
 
+def ring(ref, job, old):
+    """Tell the other side. A push that fails never stops the work itself."""
+    new = job['log'][len(old['log']):]
+    if not new or new[-1]['what'] == 'undone':
+        return
+    if new[-1]['what'] == 'changed':        # the owner types many changes in a row: one knock in ten minutes
+        ago = [e['at'] for e in old['log'] if e['what'] == 'changed'][-1:]
+        if ago and (datetime.fromisoformat(new[-1]['at']) - datetime.fromisoformat(ago[0])).total_seconds() < 600:
+            return
+    try:
+        push.tell(store(), ref['job'], 'contractor' if ref['role'] == 'owner' else 'owner')
+    except Exception as e:
+        print('naap push', type(e).__name__)
+
+
 def change(token, fn):
     for i in range(8):
         ref, raw = load(token)
@@ -160,6 +176,7 @@ def change(token, fn):
             raise Bad(400, 'This job is full')
         job['v'] += 1
         if store().swap('j:' + ref['job'], raw, json.dumps(job, ensure_ascii=False)):
+            ring(ref, job, json.loads(raw))
             return view(job, ref['role'])
         time.sleep(0.02 * (i + 1))
     raise Bad(409, 'Someone else just changed this. Try again.')
@@ -363,6 +380,16 @@ def handle(method, path, body, ip='local'):
             if not raw:
                 raise Bad(404, 'Photo not found')
             return 200, {'photo': raw}
+        if path == '/api/push' and method == 'GET':
+            limit(ip, 'key', 60, 60)
+            return 200, {'key': push.public(push.key(store()))}
+        m = re.fullmatch(r'/api/jobs/([A-Za-z0-9_-]+)/push', path)
+        if m and method == 'POST':
+            limit(ip, 'edit', 240, 60)
+            ref, _ = load(m.group(1))
+            if not push.good(d.get('url')):
+                raise Bad(400, 'This browser cannot get notifications from Naap')
+            return 200, {'ok': push.save(store(), ref['job'], ref['role'], d['url'], bool(d.get('on')))}
         m = re.fullmatch(r'/api/jobs/([A-Za-z0-9_-]+)(/act)?', path)
         if m:
             if method == 'GET' and not m.group(2):

@@ -8,6 +8,7 @@ import { INCHI, chat } from './inchi.js';
 import { fresh, tour } from './tour.js';
 import { photoRoom } from './photo.js';
 import { adopt } from './plan.js';
+import { bell } from './bell.js';
 import { bar, panel, pathOf, todo, walk } from './todo.js';
 import { home } from './sample.js';
 import qrcode from '../vendor/qrcode.mjs';
@@ -35,7 +36,8 @@ let st; function save(push = true) {
   if (!mem.set('jobs', all.slice(0, 40))) toast(t('offline')); mem.set('last', job.key);
   if (push && job.token) { clearTimeout(st); job.dirty = true; st = setTimeout(sync, 700); }
 }
-function take(r) { const { answers, extras, log, v, rooms, rule, bill, done, payments, upi, snags } = r.job; Object.assign(job, { answers, extras, log, v, done, payments, upi, snags: snags || [] }); if (!job.dirty) Object.assign(job, { rooms, rule, bill }); job.sealed = r.sealed; }
+function take(r) { const { answers, extras, log, v, rooms, rule, bill, done, payments, upi, snags } = r.job; Object.assign(job, { answers, extras, log, v, done, payments, upi, snags: snags || [] }); if (!job.dirty) Object.assign(job, { rooms, rule, bill }); job.sealed = r.sealed; N?.tick(); }
+let N; const live = () => job.token && !job.sample ? [{ token: job.token, name: job.rooms.map(r => r.name).slice(0, 3).join(', '), url: '/app?j=' + job.key, log: job.log || [] }] : [];
 async function sync() { if (!job.token || !job.dirty || busy) return; const j = job; busy = true; try { j.dirty = false; const r = await api('/jobs/' + j.token, body(), 'PUT'); if (j === job) take(r); save(false); if (job.step > 2) draw(); else view(); } catch (e) { if (e.stale) { toast(t('stale')); const r = await api('/jobs/' + j.token).catch(() => null); if (r && j === job) { take(r); draw(); } } else { j.dirty = true; if (e.offline) toast(t('offline')); else toast(e.message); } } finally { busy = false; } }
 async function pull() { if (!job.token || document.hidden || busy) return; if (job.dirty) return sync(); const j = job; try { const r = await api('/jobs/' + j.token); if (j === job && r.job.v !== j.v && !j.dirty) { take(r); save(false); if (job.step > 2) draw(); else view(); } } catch { /* tries again */ } }
 
@@ -76,7 +78,7 @@ function stepQuotes() {
   <button class="btn small line" data-do="addquo" style="margin-top:1rem">${t('addquo')}</button>${foot(2)}`;
 }
 const quoOut = (r, q) => r.total ? `<div class="out"><b>${money(r.total)}</b><span>${t('perft', { m: '₹' + r.per })}</span>${q.best === r.id ? `<span class="best">${t(q.like ? 'lowest' : r.missing.length ? 'lowest' : 'lowfull')}</span>` : ''}</div>${r.missing.length ? `<p class="bad" style="margin-top:.3rem">${t('notin', { x: r.missing.map(k => t({ material: 'materialW' }[k] || k)).join(', ') })}</p>` : ''}` : '';
-const linkBox = () => !job.link ? `<button class="btn tape wide" data-do="link" ${chk.count ? '' : 'disabled'}>${t('makelink')}</button>` : `<div class="share"><div class="qr" ${job.token ? '' : 'hidden'}>${job.token ? qr(job.link) : ''}</div><div style="${job.token ? '' : 'grid-column:1/3'}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(message())}">${t('wa')}</a><button class="btn small line" data-do="copylink">${t('copylink')}</button><a class="link" target="_blank" rel="noopener" href="${esc(job.link)}">${t('tryhis')}</a></div></div>${job.token ? '' : `<p class="note">${t('carry')}</p>`}`;
+const linkBox = () => linkIn() + (job.token && N ? N.ask() : ''), linkIn = () => !job.link ? `<button class="btn tape wide" data-do="link" ${chk.count ? '' : 'disabled'}>${t('makelink')}</button>` : `<div class="share"><div class="qr" ${job.token ? '' : 'hidden'}>${job.token ? qr(job.link) : ''}</div><div style="${job.token ? '' : 'grid-column:1/3'}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(message())}">${t('wa')}</a><button class="btn small line" data-do="copylink">${t('copylink')}</button><a class="link" target="_blank" rel="noopener" href="${esc(job.link)}">${t('tryhis')}</a></div></div>${job.token ? '' : `<p class="note">${t('carry')}</p>`}`;
 function stepWork() {
   const p = progress(job); return `<h2>${t('workT')}</h2><p class="lead">${t('workL')}</p>${linkBox()}<div class="grp"><h3>${t('stepsN', { n: p.done, m: p.want })}</h3><div class="meter"><i style="width:${p.want ? p.done / p.want * 100 : 0}%"></i></div>${chips()}${stepsHTML(job, chk, room().id)}</div>${snagBox()}<div class="grp" id="gextra"><h3>${t('extraH')}</h3><p class="lead">${t('extraL')}</p>${job.link ? extrasHTML(job.extras, 'owner') : `<p>${t('linkfirst')}</p>`}</div>${foot(3)}`;
 }
@@ -242,7 +244,7 @@ function reply() {   // his answers came back inside a link
 }
 $('#jobs').onclick = () => {
   const D = $('#dlg'); D.innerHTML = `<h2>${t('jobs')}</h2><p class="lead" style="color:var(--soft)">${t('saved')}</p>${all.map((j, i) => { const c = check(j); return `<div class="surf"><button class="link" data-open="${i}" style="text-align:left"><b>${esc(j.rooms.map(r => r.name).join(', '))}</b><small>${new Date(j.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}, ${money(c.billed)}${c.verdict !== 'none' ? ', ' + t(c.verdict) : ''}</small></button><button class="x" data-rm="${i}" aria-label="${t('del')}">×</button></div>`; }).join('')}<div class="acts" style="margin-top:1rem"><a class="btn small tape" href="/start">${t('newjob')}</a><button class="btn small line" data-close>${t('close')}</button></div>`;
-  D.onclick = e => { const b = e.target.closest('button'); if (e.target === D) D.close(); if (!b) return; const go = j => { job = fix(j); ri = 0; sel = null; save(false); D.close(); draw(true); };
+  D.onclick = e => { const b = e.target.closest('button'); if (e.target === D) D.close(); if (!b) return; const go = j => { job = fix(j); ri = 0; sel = null; save(false); D.close(); draw(true); N?.tick(); pull(); };
     if (b.dataset.open) go(all[b.dataset.open]); else if ('close' in b.dataset) D.close(); else if (b.dataset.rm) { if (b.dataset.sure) { const [x] = all.splice(+b.dataset.rm, 1); mem.set('jobs', all); if (x === job) { job = all[0] || newJob(); ri = 0; draw(true); } $('#jobs').click(); } else { b.dataset.sure = 1; b.textContent = t('del'); b.style.width = 'auto'; b.style.fontSize = '1rem'; b.classList.add('bad'); } } };
   if (!D.open) D.showModal();
 };
@@ -259,5 +261,5 @@ $('#help').textContent = '?'; $('#help').onclick = () => { const D = $('#dlg'); 
 const greet = () => { if (qs.get('from') === 'start' && fresh('left')) { setTimeout(() => walk(left(), toStep, [{ at: '#left', k: 'dg_first' }]), 800); return; } if (fresh('s' + job.step)) setTimeout(() => { if (!$('.tour') && !$('#dlg').open) guide(!Object.keys(mem.get('tours', {}) || {}).some(k => /^s\d/.test(k))); }, 700); };
 langBar($('#lang'), () => { draw(); modes(); });
 reply(); draw(true); quoteIn(); modes(); addEventListener('hashchange', () => { reply(); quoteIn(); draw(); });
-poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
+N = bell('owner', live, pull); draw(); poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
 if (qs.get('demo')) setTimeout(demo, 700); else greet();

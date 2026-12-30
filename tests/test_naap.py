@@ -137,6 +137,29 @@ class Api(unittest.TestCase):
         self.assertEqual(call('POST', '/api/jobs/%s/act' % con, {'type': 'snag_fixed', 'id': g['id']})[1]['job']['snags'][0]['state'], 'fixed')
         self.assertEqual(call('POST', '/api/jobs/%s/act' % own, {'type': 'snag_ok', 'id': g['id']})[1]['job']['snags'][0]['state'], 'ok')
 
+    def test_the_other_side_is_told(self):
+        from naap import push
+        r = self.make(); own, con = r['owner'], r['contractor']; hits, real = [], push.knock; a, b = 'https://fcm.googleapis.com/fcm/send/own', 'https://web.push.apple.com/con'
+        push.knock = lambda d, url, topic: hits.append(url) or url != b
+        try:
+            for bad in ('http://fcm.googleapis.com/x', 'https://evil.com/fcm.googleapis.com', 'https://fcm.googleapis.com.evil.com/x', 'https://fcm.googleapis.com@evil.com/', 'https://127.0.0.1/x', 'https://fcm.googleapis.com:8080/x', None): self.assertEqual(call('POST', '/api/jobs/%s/push' % own, {'url': bad, 'on': True})[0], 400)
+            self.assertEqual(call('POST', '/api/jobs/%s/push' % ('x' * 24), {'url': a, 'on': True})[0], 404)
+            for _ in range(2): self.assertTrue(call('POST', '/api/jobs/%s/push' % own, {'url': a, 'on': True})[1]['ok'])
+            self.assertTrue(call('POST', '/api/jobs/%s/push' % con, {'url': b, 'on': True})[1]['ok'])
+            call('POST', '/api/jobs/%s/act' % con, {'type': 'upi', 'upi': 'a.b@okaxis'}); self.assertEqual(hits, [a])
+            call('POST', '/api/jobs/%s/act' % own, {'type': 'snag', 'label': 'Patch'}); self.assertEqual(hits, [a, b])
+            call('POST', '/api/jobs/%s/act' % own, {'type': 'snag', 'label': 'Patch 2'}); self.assertEqual(hits, [a, b])     # b said it is gone, so it was dropped
+            call('POST', '/api/jobs/%s/act' % con, {'type': 'pay', 'amount': 5}); self.assertEqual(hits, [a, b])            # refused, nobody is told
+            call('POST', '/api/jobs/%s/push' % own, {'url': a, 'on': False}); call('POST', '/api/jobs/%s/act' % con, {'type': 'upi', 'upi': ''}); self.assertEqual(hits, [a, b])
+            self.assertNotIn('fcm', json.dumps(call('GET', '/api/jobs/' + con)[1]))
+        finally: push.knock = real
+
+    def test_push_signature_is_valid(self):
+        from naap import push
+        self.assertIsNone(push.mul(push.N)); d = push.key(app.store()); self.assertEqual(d, push.key(app.store())); pub = call('GET', '/api/push')[1]['key']; j = push.token(d, 'https://fcm.googleapis.com/x')
+        js = "const [p,j]=process.argv.slice(1),b=Buffer.from(p,'base64url'),k=await crypto.subtle.importKey('raw',b,{name:'ECDSA',namedCurve:'P-256'},false,['verify']),i=j.lastIndexOf('.');console.log(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,Buffer.from(j.slice(i+1),'base64url'),Buffer.from(j.slice(0,i))))"
+        self.assertEqual(subprocess.run(['node', '--input-type=module', '-e', js, pub, j], capture_output=True, text=True).stdout.strip(), 'true')
+
     def test_changed_history_shows(self):
         ref, raw = app.load(self.make()['owner']); j = json.loads(raw); self.assertTrue(app.seal(j)); j['log'][0]['data']['billed'] = 1; self.assertFalse(app.seal(j))
     def test_photo_off_without_key(self): self.assertEqual(call('POST', '/api/read', {'image': 'data:image/png;base64,AAAA'})[0], 501)
