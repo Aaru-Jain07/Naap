@@ -6,15 +6,15 @@ const rnd = s => { let x = Math.sin(s * 127.1) * 43758.5453; return x - Math.flo
 export const PAINTS = ['#86a99a', '#c9a24f', '#b8705a', '#d8ccb4', '#6d8a96', '#a9b67c', '#8c6f8f'];
 export function place(room, i) {          // openings side by side, so they never overlap
   const ln = wallLen(room, i), list = (room.openings || []).filter(o => o.wall === i), tot = list.reduce((a, o) => a + o.w, 0), gap = Math.max(.15, (ln - tot) / (list.length + 1)); let x = gap;
-  return list.map(o => { const w = Math.min(o.w, ln - .2), r = { ...o, w, x: Math.max(.05, Math.min(x, ln - w - .1)), y: o.type === 'door' ? 0 : Math.min(SILL, Math.max(.2, room.h - o.h - .3)) }; x += o.w + gap; return r; });
+  return list.map(o => { const w = Math.min(o.w, ln - .2), r = { ...o, w, x: Math.max(.05, Math.min(o.x ?? x, ln - w - .1)), y: o.type === 'door' ? 0 : Math.min(SILL, Math.max(.2, room.h - o.h - .3)) }; x += o.w + gap; return r; });
 }
 function pat(g, img, ft, k, ox = 0) { const p = g.createPattern(img, 'repeat'), s = ft * k / img.width; p.setTransform(new DOMMatrix([s, 0, 0, s, ox * k, 0])); return p; }
 export function drawWall(cv, A, room, i, o) {   // o: k pixels per foot, p/t progress 0..1, pf/tf disputed, colour, holes, light
-  const ln = wallLen(room, i), h = room.h, k = o.k, W = Math.round(ln * k), H = Math.round(h * k), th = Math.min(room.work.wall_tile ? room.tileH || 0 : 0, h); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'), Y = v => H - v * k;
+  const ln = wallLen(room, i), h = room.h, k = o.k, W = Math.round(ln * k), H = Math.round(h * k), th = room.off?.includes('t' + i) ? 0 : Math.min(room.work.wall_tile ? room.tileH || 0 : 0, h); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'), Y = v => H - v * k;
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   g.fillStyle = A.wall ? pat(g, A.wall, 6, k, i * 1.7) : '#d5cab4'; g.fillRect(0, 0, W, H);
   const rag = (x, y) => x * k + Math.sin(y * 2.3 + i) * k * .10 + Math.sin(y * 7.1 + i * 3) * k * .05 + (rnd(Math.floor(y * 3) + i * 9) - .5) * k * .22;
-  if (room.work.wall_paint && o.p > 0) {
+  if ((room.work.wall_paint && !room.off?.includes('p' + i) || o.force) && o.p > 0) {
     const top = 0, bot = Y(th), full = o.p >= 1, x = o.p * (ln + .5); g.save(); g.beginPath(); g.moveTo(0, top); if (full) { g.rect(0, top, W, bot - top); } else { for (let y = h; y >= th - .1; y -= .12) g.lineTo(rag(x, y), Y(y)); g.lineTo(0, bot); g.closePath(); } g.clip();
     g.fillStyle = '#fbfaf6'; g.globalAlpha = .72; g.fillRect(0, 0, W, H); g.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.fillStyle = o.colour; g.fillRect(0, 0, W, H);
     for (let l = 0; l * .75 < ln; l++) { g.fillStyle = rnd(l + i * 31) > .5 ? 'rgba(0,0,0,.022)' : 'rgba(0,0,0,.008)'; g.fillRect(l * .75 * k, 0, .75 * k, H); g.fillStyle = 'rgba(0,0,0,.028)'; g.fillRect((l * .75 + .7) * k, 0, k * .035, H); }

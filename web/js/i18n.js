@@ -1,4 +1,5 @@
 import { mem, $$ } from './ui.js';
+import { ROWS } from './words-more.js';
 // key: [English, Hindi, Marathi]
 const D = {
   home: ['Home', 'होम', 'होम'], features: ['Features', 'क्या-क्या है', 'वैशिष्ट्ये'], how: ['How it works', 'कैसे काम करता है', 'कसे चालते'], faq: ['FAQ', 'सवाल', 'प्रश्न'],
@@ -82,8 +83,10 @@ const has = k => LANGS.some(l => l[0] === k), q = new URLSearchParams(location.s
 let cur = has(q) ? q : mem.get('lang', null); if (!has(cur)) cur = 'en'; if (q === cur) mem.set('lang', cur);
 const load = async k => { if (!(k in COL) && !X[k]) X[k] = Object.fromEntries((await import(`./lang/${k}.js`)).default.trim().split('\n').map(l => [l.slice(0, l.indexOf('|')), l.slice(l.indexOf('|') + 1).replaceAll('\\n', '\n')])); };
 try { await load(cur); } catch { cur = 'en'; }
+// extra word tables: one line holds all eight languages
+const EX = {}, ORD = ['en', 'hg', 'hi', 'mr', 'gu', 'bn', 'ta', 'te']; export function more(rows) { for (const l of rows.trim().split('\n')) { const c = l.split('|'); EX[c[0]] = c.slice(1); } } more(ROWS);
 export const lang = () => cur, KEYS = D, speech = () => ({ en: 'en-IN', hg: 'hi-IN' }[cur] || cur + '-IN');
-export const t = (k, v) => { const row = D[k]; let s = X[cur]?.[k] ?? (row ? row[COL[cur] ?? 0] || row[0] : k); if (v) for (const x in v) s = s.replaceAll('{' + x + '}', v[x]); return s; };
+export const t = (k, v) => { const row = D[k]; let s = EX[k]?.[ORD.indexOf(cur)] ?? X[cur]?.[k] ?? (row ? row[COL[cur] ?? 0] || row[0] : k); if (v) for (const x in v) s = s.replaceAll('{' + x + '}', v[x]); return s; };
 export function apply(root = document) { document.documentElement.lang = cur === 'hg' ? 'hi-Latn' : cur; $$('[data-t]', root).forEach(e => { e.innerHTML = t(e.dataset.t); }); }
 export async function setLang(k) { await load(k); cur = k; mem.set('lang', k); apply(); $$('.lang select').forEach(s => s.value = k); dispatchEvent(new Event('naap-lang')); }
 export function langBar(el, cb) { el.innerHTML = `<select aria-label="Language / भाषा">${LANGS.map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${n}</option>`).join('')}</select>`; el.firstChild.onchange = e => setLang(e.target.value).catch(() => { e.target.value = cur; }); addEventListener('naap-lang', () => cb?.()); }

@@ -8,7 +8,7 @@ export const STAGES = { wall_paint: ['putty', 'primer', 'coat1', 'coat2'], ceili
 const sum = a => a.reduce((x, y) => x + y, 0);
 
 export function wall(room, i, deduct = true) {
-  const ln = wallLen(room, i), h = room.h, th = Math.min(room.tileH || 0, h);
+  const ln = wallLen(room, i), h = room.h, th = room.off?.includes('t' + i) ? 0 : Math.min(room.tileH || 0, h); // off: walls left out of a job
   let op = 0, opTile = 0;
   for (const o of room.openings || []) {
     if (o.wall !== i) continue;
@@ -26,7 +26,7 @@ export function surfaces(job, deduct = null) {
     const work = room.work || {}, rows = [];
     for (let i = 0; i < 4; i++) {
       const w = wall(room, i, deduct);
-      if (work.wall_paint && w.paint > 0) rows.push(['p' + i, 'wall_paint', i, w.paint]);
+      if (work.wall_paint && w.paint > 0 && !room.off?.includes('p' + i)) rows.push(['p' + i, 'wall_paint', i, w.paint]);
       if (work.wall_tile && w.tile > 0) rows.push(['t' + i, 'wall_tile', i, w.tile]);
     }
     if (work.ceiling_paint) rows.push(['c', 'ceiling_paint', null, room.l * room.w]);

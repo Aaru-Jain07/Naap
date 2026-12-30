@@ -31,6 +31,8 @@ def wall_len(room, i):
 def wall(room, i, deduct=True):
     """Areas of one wall: gross, openings, tile, paint."""
     ln, h, th = wall_len(room, i), room['h'], min(room.get('tileH') or 0, room['h'])
+    if 't%d' % i in (room.get('off') or []):    # this wall has no tiles
+        th = 0
     op = op_tile = 0.0
     for o in room.get('openings', []):
         if o['wall'] != i:
@@ -56,10 +58,10 @@ def surfaces(job, deduct=None):
     ans = job.get('answers', {})
     for room in job.get('rooms', []):
         work = room.get('work', {})
-        rows = []
+        rows, off = [], room.get('off') or []
         for i in range(4):
             w = wall(room, i, deduct)
-            if work.get('wall_paint') and w['paint'] > 0:
+            if work.get('wall_paint') and w['paint'] > 0 and 'p%d' % i not in off:
                 rows.append(('p%d' % i, 'wall_paint', i, w['paint']))
             if work.get('wall_tile') and w['tile'] > 0:
                 rows.append(('t%d' % i, 'wall_tile', i, w['tile']))

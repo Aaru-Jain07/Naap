@@ -1,0 +1,10 @@
+// The designer's rules and photo measuring, checked without a browser.
+globalThis.location = { search: '' }; globalThis.addEventListener = globalThis.dispatchEvent = () => {}; globalThis.document = { querySelector() {}, querySelectorAll: () => [], createElement: () => ({}) }; globalThis.localStorage = { getItem: () => null, setItem() {} }; globalThis.Image = class {};
+import fs from 'fs'; import assert from 'assert'; const J = '../web/js/', { THINGS } = await import(J + 'things.js'), P = await import(J + 'plan.js'), { wallSize, order } = await import(J + 'photo.js');
+const none = new Proxy({}, { get: (_, k) => k === 'at' ? () => none : () => {} }); for (const [k, T] of Object.entries(THINGS)) { assert(T.w > 0 && T.d > 0 && T.h > 0 && T.g, k); T.f(none, T.w, T.d, T.h, T.c || '#888888'); }
+for (const k of P.HOMEKEYS) { const R = P.ready(k, x => x); for (const r of R) { assert.deepEqual(P.problems(r).map(p => p.why + p.a.k), [], k + ' ' + r.name); assert(r.openings.some(o => o.type === 'door'), k + ' ' + r.name + ' has no door'); for (const q of R) if (q !== r) assert(!P.overlap(r, q), k + r.name + q.name); } }
+for (const t of P.TYPES) assert.equal(P.problems(P.furnish(P.newRoom(t, t))).length, 0, t);
+const r = P.newRoom('bedroom', 'x'), bed = P.spot(r, 'bed', 2, .5); r.things.push(bed); assert.equal(bed.a, 180); assert(Math.abs(bed.y + bed.d / 2 - r.w) < .02, 'bed stands flush'); const w = P.make('bed'); P.moveTo(r, w, bed.x, bed.y); r.things.push(w); assert.equal(P.problems(r)[0].why, 'over');
+const H = JSON.parse(fs.readFileSync(new URL('../web/img/hall.json', import.meta.url))), px = z => z.map(p => [p[0] * 1600, p[1] * 900]), mix = a => [a[2], a[0], a[3], a[1]];
+for (const [ref, wall, size, W] of [[H.win, H.A, [5, 4], 14], [H.door2, H.D2, [3, 7], 12]]) for (const f of [a => a, mix]) { const o = wallSize(f(px(ref)), f(px(wall)), size); assert(Math.abs(o.w - W) < .05 && Math.abs(o.h - 10) < .05, JSON.stringify(o)); }
+console.log(Object.keys(THINGS).length + ' things, ' + P.HOMEKEYS.length + ' homes, photo sizes right');

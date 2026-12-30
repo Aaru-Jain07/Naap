@@ -9,7 +9,7 @@ export const surfName = id => { const k = id.split(':')[1]; return FLAT[k] ? t(F
 export const stageName = s => t({ coat2: 'coat2s' }[s] || s);
 export function formula(room, s) {
   const u = `<b>${area(s.area)} ${unit(s.kind)}</b>`; if (['waterproof', 'skirting', 'wardrobe'].includes(s.kind)) return u; if (s.wall === null) return `${ftText(room.l)} × ${ftText(room.w)} = ${u}`;
-  const ln = wallLen(room, s.wall), th = Math.min(room.tileH || 0, room.h), h = s.kind === 'wall_tile' ? th : room.h - th, cut = r1(ln * h - s.area); return `${ftText(ln)} × ${ftText(h)}${cut > .1 ? ' ' + t('less', { n: area(cut) }) : ''} = ${u}`;
+  const ln = wallLen(room, s.wall), th = room.off?.includes('t' + s.wall) ? 0 : Math.min(room.tileH || 0, room.h), h = s.kind === 'wall_tile' ? th : room.h - th, cut = r1(ln * h - s.area); return `${ftText(ln)} × ${ftText(h)}${cut > .1 ? ' ' + t('less', { n: area(cut) }) : ''} = ${u}`;
 }
 export const states = (chk, rid) => Object.fromEntries(chk.surfaces.filter(s => s.room === rid).map(s => [s.id.split(':')[1], s.state]));
 export function roomLabel(chk, rid, sel) {

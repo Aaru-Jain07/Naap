@@ -58,13 +58,26 @@ def clean(d):
                 'tileH': n(r.get('tileH') or 0, 0, 30, 'Tile height'),
                 'proofH': n(r.get('proofH') or 1, 0.5, 30, 'Waterproofing height'),
                 'work': {k: bool((r.get('work') or {}).get(k)) for k in measure.AREAS}, 'openings': [], 'items': []}
-        for i in (r.get('items') or [])[:8]:
+        room['off'] = [k for k in ('p0', 'p1', 'p2', 'p3', 't0', 't1', 't2', 't3') if k in (r.get('off') or [])]
+        room['type'] = r.get('type') if re.fullmatch(r'[a-z]{3,10}', str(r.get('type') or '')) else 'hall'
+        room['floor'] = r.get('floor') if re.fullmatch(r'[a-z]{3,8}', str(r.get('floor') or '')) else ''
+        room['col'] = [c if re.fullmatch(r'#[0-9a-f]{6}', str(c or '')) else '' for c in ((r.get('col') or []) + [''] * 4)[:4]]
+        room['px'], room['py'] = n(r.get('px') or 0, -500, 500, 'Position'), n(r.get('py') or 0, -500, 500, 'Position')
+        room['things'] = []
+        for t in (r.get('things') or [])[:60]:
+            if not re.fullmatch(r'[a-z0-9]{2,12}', str(t.get('k') or '')):
+                raise Bad(400, 'Bad item')
+            room['things'].append({'id': ident(t.get('id')), 'k': t['k'], 'x': n(t.get('x'), -5, 105, 'Position'), 'y': n(t.get('y'), -5, 105, 'Position'),
+                                   'a': n(t.get('a') or 0, -360, 360, 'Turn'), 'z': n(t.get('z') or 0, 0, 30, 'Height from floor'),
+                                   'w': n(t.get('w'), 0.1, 40, 'Item width'), 'd': n(t.get('d'), 0.02, 40, 'Item depth'), 'h': n(t.get('h'), 0.02, 30, 'Item height'),
+                                   'c': t['c'] if re.fullmatch(r'#[0-9a-f]{6}', str(t.get('c') or '')) else '', 'm': bool(t.get('m'))})
+        for i in (r.get('items') or [])[:24]:
             room['items'].append({'id': ident(i.get('id')), 'w': n(i.get('w'), 0.5, 40, 'Wardrobe width'), 'h': n(i.get('h'), 0.5, 30, 'Wardrobe height')})
         for o in (r.get('openings') or [])[:24]:
             wi = o.get('wall')
             if wi not in (0, 1, 2, 3):
                 raise Bad(400, 'Bad wall')
-            room['openings'].append({'id': ident(o.get('id')), 'wall': wi, 'type': 'door' if o.get('type') == 'door' else 'window',
+            room['openings'].append({'id': ident(o.get('id')), 'wall': wi, **({'x': n(o['x'], 0, 100, 'Door position')} if o.get('x') is not None else {}), 'type': 'door' if o.get('type') == 'door' else 'window',
                                      'w': n(o.get('w'), 0.5, 40, 'Opening width'), 'h': n(o.get('h'), 0.5, 30, 'Opening height')})
         rooms.append(room)
     if len({r['id'] for r in rooms}) != len(rooms):

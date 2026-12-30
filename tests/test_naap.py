@@ -150,7 +150,7 @@ class Parity(unittest.TestCase):
         rnd, jobs = random.Random(7), []
         for _ in range(400):
             rooms = [room(id='r%d' % i, l=rnd.choice([10, 11.5, 14]), w=rnd.uniform(6, 18), h=rnd.choice([9, 9.5, 10]), tileH=rnd.choice([0, 0, 4, 7]),
-                          work={k: rnd.random() < .6 for k in measure.AREAS}, proofH=rnd.choice([1, 3]), items=[{'id': 'q', 'w': 6, 'h': 7.5}] * rnd.randint(0, 2)) for i in range(rnd.randint(1, 3))]
+                          work={k: rnd.random() < .6 for k in measure.AREAS}, proofH=rnd.choice([1, 3]), off=rnd.sample(['p0', 'p1', 'p2', 'p3', 't0', 't1', 't2', 't3'], rnd.choice([0, 0, 1, 3])), items=[{'id': 'q', 'w': 6, 'h': 7.5}] * rnd.randint(0, 2)) for i in range(rnd.randint(1, 3))]
             j = job([], rooms); j['rule']['deduct'] = rnd.choice(['yes', 'no', 'unsaid']); ls = []
             for i in range(rnd.randint(0, 4)):
                 k = rnd.choice(list(measure.KINDS)); q = round(measure.line_area(j, k, rnd.random() < .5, False) * rnd.choice([1, 1, 1.02, 1.1, 2, .8]), 1); r = rnd.choice([12, 18.5, 22, 65])

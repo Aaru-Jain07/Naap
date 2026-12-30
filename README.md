@@ -12,17 +12,28 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 2. Press **Watch one job, start to end**. A guide walks through five steps and ends on the contractor's side.
 3. Press **Start** to do your own: Naap asks one question at a time and gives an answer.
 4. In **Work**, press **Make his link** and open it in a second window. Mark a coat there and the first window follows.
-5. Ask **Inchi**, the robot: "abhi kitna paisa du?"
+5. Press **Start**, then **Designing my house**, and pick a 2 BHK. Tap a wall to give it doors, windows, paint or tiles, drag furniture, then **Walk inside**.
+6. Ask **Inchi**, the robot: "abhi kitna paisa du?"
 
 | Questions first | The bill | Contractor's dashboard |
 |---|---|---|
 | ![One question at a time](docs/start.jpg) | ![Ask, with the reason](docs/answer.jpg) | ![Money due and what needs him](docs/work.jpg) |
 
+## Design the house
+
+![Plan, model and walk through of a 2 BHK](docs/design.jpg)
+
+- 14 kinds of room and 83 things at their real size, from a sofa, bunk bed and mandir to a gas cylinder, geyser and Indian toilet. Four ready homes from 1 RK to 3 BHK, or start with one empty room.
+- Every wall is chosen on its own: doors, windows, paint, colour, tiles and what stands on it. A door between two rooms opens in both.
+- Naap warns when a door cannot open, two things overlap or a window is covered.
+- See it as a plan, as a model, or walk through at eye level. Undo, copy, exact sizes, save a picture.
+- The design is already measured: paint, tiles, waterproofing and carpenter work go straight to quotes and the bill.
+
 ## For the person paying
 
 | Step | What you get |
 |---|---|
-| **Rooms** | Say or type "hall 14 by 12, ek darwaza, do khidki", or measure a wall from a photo using a door, a window or an A4 sheet. Paint, tiles, false ceiling, waterproofing, skirting and wardrobes. Litres of paint and boxes of tiles |
+| **Rooms** | Say or type "hall 14 by 12, ek darwaza, do khidki", or measure length, width and height from two photos using a door, a window or an A4 sheet. Choose which walls get paint or tiles. Paint, tiles, false ceiling, waterproofing, skirting and wardrobes. Litres of paint and boxes of tiles |
 | **Quotes** | Per sq ft of wall, per sq ft of carpet or one price: all compared on your measured area, with what each one leaves out |
 | **Work** | Putty, primer and coats marked with photos. Extra work needs a yes first. A list of faults to fix before the last payment |
 | **Bill** | Paste, type or photograph it. Naap says Pay, Ask or Hold, how much is clear, and which way of counting made it bigger |
@@ -32,7 +43,7 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 
 `/work` is his dashboard: money due, sizes to answer, steps left, and a list of what needs him today. He can answer from that list, and send a new quote worked out from his own rates. His customer opens it with the same walls and sizes. No app and no login.
 
-Everything is in English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil and Telugu. Each screen has its own short guide behind the **?** button, read aloud if you want. Every step goes into a record where each entry carries the code of the one before it.
+Everything is in English, Hinglish, Hindi, Marathi, Gujarati, Bengali, Tamil and Telugu. **What is left** shows a different list for each way in: planning, a quote in hand, work going on, a bill to check, or designing. It is worked out from the job, and a guide walks through only what is still to do. The **?** button also explains the page, read aloud if you want. Every step goes into a record where each entry carries the code of the one before it.
 
 ## How it works
 
@@ -45,7 +56,19 @@ flowchart LR
   E -->|yes or own size| C
 ```
 
-The questions are in `web/js/start.js`, the contractor's dashboard in `web/js/work.js`, photo measuring in `web/js/photo.js` and the guides in `web/js/tour.js`. The words are in `web/js/i18n.js` and `web/js/lang/`.
+### How good is a photo?
+
+The wall's four corners give the slope of the picture and one thing of known size gives the scale. In 1,500 simulated photos for each case, with every tap about 1.5 screen pixels off:
+
+| Known thing | Width, typical error | Width, 19 of 20 within | Height, typical error |
+|---|---|---|---|
+| Door 3 × 7 ft | 0.6 to 1.3% | 1.7 to 3.9% | 0.3 to 0.5% |
+| Window 4 × 4 ft | 0.4 to 0.7% | 1.3 to 2.1% | 0.4 to 0.6% |
+| A4 sheet | 2.3 to 4.3% | 6.8 to 13.4% | 1.7 to 2.3% |
+
+The first number is for a photo taken straight on, the last for one taken 40° to the side. A wrong door size matters more than the taps, so Naap asks you to measure the door. The app shows how far off its answer may be.
+
+The designer is in `web/js/design.js`, with the plan rules in `web/js/plan.js`, the furniture in `web/js/things.js` and the 3D in `web/js/house3d.js`. The lists of what is left are in `web/js/todo.js`. The questions are in `web/js/start.js`, the contractor's dashboard in `web/js/work.js`, photo measuring in `web/js/photo.js` and the guides in `web/js/tour.js`. The words are in `web/js/i18n.js` and `web/js/lang/`.
 
 The backend is Python with no packages: `naap/measure.py` (rules), `naap/bill.py` (bill reader), `naap/app.py` (API and roles), `naap/store.py` (storage). The browser runs the same rules in `web/js/measure.js` so the room answers while you type, and a test compares both on 400 random jobs. The walls in the app are drawn from scanned plaster by `web/js/wallart.js`; the landing mixes path-traced pictures of one hall, with the people at different work, in `web/js/hall.js`. Inchi (`web/js/inchi.js`) answers from fixed rules, not AI.
 
@@ -62,11 +85,12 @@ Import the repo in Vercel. No build settings are needed. Optional keys, on the s
 
 | Works now | Not yet |
 |---|---|
-| Area and money rules, 36 automated tests (`npm test`) | Tried by a real homeowner or contractor |
-| Live link between two browsers | Slanted walls and odd-shaped rooms |
+| Area and money rules, 36 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
+| Live link between two browsers | Slanted walls |
 | Links that carry the job when there is no storage | Photo reading tested on real paper bills |
 | Screens in eight languages | Every language checked by a native speaker |
-| Measuring a wall from a photo, tested on our own rendered hall | The same on photos of real homes |
+| Measuring from photos, right on two rendered walls (14 × 10 and 12 × 10 ft) and in simulation | The same on photos of real homes |
+| Rectangular rooms with furniture on one floor | L-shaped rooms, more than one floor |
 
 The sample home and bill are made up. Payments open your own UPI app; Naap never holds money and cannot see your bank. A record shows changes to an old step, but it cannot prove that a size typed by either person is true.
 

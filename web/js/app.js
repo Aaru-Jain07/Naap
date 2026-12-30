@@ -6,7 +6,9 @@ import { RoomView } from './views.js';
 import { PAINTS } from './wallart.js';
 import { INCHI, chat } from './inchi.js';
 import { fresh, tour } from './tour.js';
-import { photoMeasure } from './photo.js';
+import { photoRoom } from './photo.js';
+import { adopt } from './plan.js';
+import { bar, panel, pathOf, todo, walk } from './todo.js';
 import { home } from './sample.js';
 import qrcode from '../vendor/qrcode.mjs';
 
@@ -19,12 +21,12 @@ function sampleJob() {
   Object.assign(j, home(t('hall'), t('bedroom')));
   return j;
 }
-const fix = j => { const d = newJob(); for (const k of ['quotes', 'done', 'payments', 'upi', 'snags', 'plan', 'mat', 'colour']) j[k] ??= d[k]; for (const r of j.rooms) { r.items ??= []; r.proofH ??= 1; } return j; };
+const fix = j => { const d = newJob(); for (const k of ['quotes', 'done', 'payments', 'upi', 'snags', 'plan', 'mat', 'colour']) j[k] ??= d[k]; for (const r of j.rooms) { r.items ??= []; r.proofH ??= 1; } return adopt(j); };
 let all = mem.get('jobs', []), job, ri = 0, chk, V, sel = null, busy = false, poll;
 if (!Array.isArray(all)) all = [];
 const h = qs.get('j'); job = qs.get('sample') ? (all.find(j => j.sample && !j.token) || sampleJob()) : all.find(j => j.key === (h || mem.get('last', ''))) || all[0] || newJob(); all.forEach(fix); fix(job);
 if (qs.get('sample')) job.step = Math.min(5, +qs.get('step') || (qs.get('demo') ? 1 : 4));
-history.replaceState(null, '', '/app' + location.hash);
+history.replaceState(null, '', '/app' + location.hash); adopt(job);
 
 const room = () => job.rooms[ri = Math.min(ri, job.rooms.length - 1)];
 const body = () => ({ title: job.title, rooms: job.rooms, rule: job.rule, bill: job.bill, quotes: job.quotes, v: job.v });
@@ -43,20 +45,21 @@ function view() {
   V.set(r, states(chk, r.id), { label: roomLabel(chk, r.id, sel), colour: job.colour, all: !!job.preview });
 }
 const chips = () => job.rooms.length > 1 || job.step === 1 ? `<div class="chips">${job.rooms.map((r, i) => `<button class="chip" data-room="${i}" aria-pressed="${i === ri}">${esc(r.name)}</button>`).join('')}${job.step === 1 ? `<button class="chip" data-do="addroom">+ ${t('addroom')}</button>` : ''}</div>` : '';
-const foot = (n, label) => `<div class="foot">${n > 1 ? `<button class="btn line" data-step="${n - 1}">${t('back')}</button>` : ''}${n < 5 ? `<button class="btn tape" data-step="${n + 1}">${label || t('next')}</button>` : `<a class="btn tape" href="/slip?j=${job.key}" target="_blank">${t('slipB')}</a>`}</div>`;
+const foot = (n, label) => `<div class="foot">${n > 1 ? `<button class="btn line" data-step="${n - 1}">${t('back')}</button>` : ''}${n < 5 ? `<button class="btn tape" data-step="${n + 1}">${label || t('next')}</button>` : `<a class="btn tape" data-slip href="/slip?j=${job.key}" target="_blank">${t('slipB')}</a>`}</div>`;
 const F = (label, name, val, x = '') => `<label class="f">${label}<input name="${name}" value="${esc(val)}" inputmode="text" autocomplete="off" ${x}></label>`;
 const snagBox = () => `<div class="grp" id="snags"><h3>${t('snagH')}</h3><p class="lead">${t('snagL')}</p>${job.snags.map(g => `<div class="surf"><div><b>${esc(g.label)}</b><small class="${g.state === 'ok' ? 'good' : g.state === 'open' ? 'bad' : ''}">${t('sg_' + g.state)}</small></div>${g.state === 'fixed' ? `<span class="acts"><button class="btn small" data-snag="ok" data-id="${g.id}">${t('sgOk')}</button><button class="btn small line" data-snag="again" data-id="${g.id}">${t('sgNo')}</button></span>` : ''}</div>`).join('')}<form class="three" id="sf" style="grid-template-columns:1fr auto"><label class="f">${t('label')}<input name="label" maxlength="80" required placeholder="${esc(t('snagP'))}"></label><button class="btn small line">${t('snagAdd')}</button></form></div>`;
 
 function stepRooms() {
   const r = room(), W = [0, 1, 2, 3].map(i => t('wallN', { x: NAMES[i] }));
-  return `<h2>${t('roomsH')}</h2><p class="lead">${t('roomsL')}</p>${chips()}
+  return `<h2>${t('roomsH')}</h2><p class="lead">${t('roomsL')}</p><a class="dgo" href="/design?j=${job.key}" data-design><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M3 3h42v34H3zM3 21h15M27 21h18M27 3v8M27 17v20"/><path d="M7 25h9v9H7zM32 26h9v5h-9z" class="b"/></svg><span><b>${t('dzGo')}</b><small>${t('dzGoL')}</small></span></a>${chips()}
   <div class="say"><label class="f">${t('sayH')}<textarea id="say" rows="2" maxlength="300" placeholder="${esc(t('sayP'))}"></textarea></label><button class="btn small line" data-do="mic">${t('speak')}</button><button class="btn small" data-do="say">${t('fill')}</button></div>
   <div style="height:1.1rem"></div>${F(t('rname'), 'name', r.name, 'maxlength="40"')}<div class="dims" style="margin-top:.8rem">${F(t('L'), 'l', ftText(r.l))}${F(t('W'), 'w', ftText(r.w))}${F(t('H'), 'h', ftText(r.h))}</div><button class="btn small line" data-do="photo" style="margin-top:.7rem">${t('pmB')}</button>
-  <div class="grp"><h3>${t('opens')}</h3>${r.openings.map((o, i) => `<div class="op" data-op="${i}"><label class="f">${t('type')}<select name="otype"><option value="door" ${o.type === 'door' ? 'selected' : ''}>${t('door')}</option><option value="window" ${o.type !== 'door' ? 'selected' : ''}>${t('window')}</option></select></label><label class="f">${t('onwall')}<select name="owall">${W.map((n, k) => `<option value="${k}" ${o.wall === k ? 'selected' : ''}>${NAMES[k]}</option>`).join('')}</select></label>${F(t('W'), 'ow', ftText(o.w))}${F(t('H'), 'oh', ftText(o.h))}<button class="x" data-delop="${i}" aria-label="${t('del')}">×</button></div>`).join('')}
+  <div class="grp" id="gop"><h3>${t('opens')}</h3>${r.openings.map((o, i) => `<div class="op" data-op="${i}"><label class="f">${t('type')}<select name="otype"><option value="door" ${o.type === 'door' ? 'selected' : ''}>${t('door')}</option><option value="window" ${o.type !== 'door' ? 'selected' : ''}>${t('window')}</option></select></label><label class="f">${t('onwall')}<select name="owall">${W.map((n, k) => `<option value="${k}" ${o.wall === k ? 'selected' : ''}>${NAMES[k]}</option>`).join('')}</select></label>${F(t('W'), 'ow', ftText(o.w))}${F(t('H'), 'oh', ftText(o.h))}<button class="x" data-delop="${i}" aria-label="${t('del')}">×</button></div>`).join('')}
   <div class="acts"><button class="btn small line" data-do="door">${t('adddoor')}</button><button class="btn small line" data-do="window">${t('addwin')}</button></div></div>
-  <div class="grp"><h3>${t('workH')}</h3><div class="chips">${KINDS.slice(0, 8).map(k => `<button class="chip" data-work="${k}" aria-pressed="${!!r.work[k]}">${t(k)}</button>`).join('')}</div>${r.work.wall_tile ? F(t('tileH'), 'tileH', ftText(r.tileH || 7), 'style="max-width:9rem"') : ''}${r.work.waterproof ? F(t('proofH'), 'proofH', ftText(r.proofH || 1), 'style="max-width:9rem"') : ''}
+  <div class="grp" id="gwork"><h3>${t('workH')}</h3><div class="chips">${KINDS.slice(0, 8).map(k => `<button class="chip" data-work="${k}" aria-pressed="${!!r.work[k]}">${t(k)}</button>`).join('')}</div>${r.work.wall_tile ? F(t('tileH'), 'tileH', ftText(r.tileH || 7), 'style="max-width:9rem"') : ''}${r.work.waterproof ? F(t('proofH'), 'proofH', ftText(r.proofH || 1), 'style="max-width:9rem"') : ''}
+  ${['p', 't'].map(k => r.work[k === 'p' ? 'wall_paint' : 'wall_tile'] ? `<div class="onw"><span>${t(k === 'p' ? 'onP' : 'onT')}</span>${[0, 1, 2, 3].map(i => `<button class="chip" data-off="${k + i}" aria-pressed="${!r.off.includes(k + i)}">${NAMES[i]}</button>`).join('')}</div>` : '').join('')}
   ${r.work.wardrobe ? `${r.items.map((o, i) => `<div class="op" data-it="${i}" style="grid-template-columns:1.6fr 1fr 1fr 44px"><b style="padding-bottom:.6em">${t('wardrobe')} ${i + 1}</b>${F(t('W'), 'iw', ftText(o.w))}${F(t('H'), 'ih', ftText(o.h))}<button class="x" data-delit="${i}" aria-label="${t('del')}">×</button></div>`).join('')}<button class="btn small line" data-do="ward">${t('addward')}</button>` : ''}</div>
-  <div class="grp"><h3>${t('ruleH')}</h3><div class="chips">${['yes', 'no', 'unsaid'].map(k => `<button class="chip" data-rule="${k}" aria-pressed="${job.rule.deduct === k}">${t(k)}</button>`).join('')}</div></div>
+  <div class="grp" id="grule"><h3>${t('ruleH')}</h3><div class="chips">${['yes', 'no', 'unsaid'].map(k => `<button class="chip" data-rule="${k}" aria-pressed="${job.rule.deduct === k}">${t(k)}</button>`).join('')}</div></div>
   <div class="grp"><h3>${t('totalsH')}</h3><dl class="tot" id="tot">${totals()}</dl></div><div class="grp"><h3>${t('matH')}</h3><p class="lead">${t('matL')}</p>${materials()}</div>
   ${job.rooms.length > 1 ? `<button class="link" data-do="delroom">${t('del')}: ${esc(r.name)}</button>` : ''}${foot(1)}`;
 }
@@ -75,7 +78,7 @@ function stepQuotes() {
 const quoOut = (r, q) => r.total ? `<div class="out"><b>${money(r.total)}</b><span>${t('perft', { m: '₹' + r.per })}</span>${q.best === r.id ? `<span class="best">${t(q.like ? 'lowest' : r.missing.length ? 'lowest' : 'lowfull')}</span>` : ''}</div>${r.missing.length ? `<p class="bad" style="margin-top:.3rem">${t('notin', { x: r.missing.map(k => t({ material: 'materialW' }[k] || k)).join(', ') })}</p>` : ''}` : '';
 const linkBox = () => !job.link ? `<button class="btn tape wide" data-do="link" ${chk.count ? '' : 'disabled'}>${t('makelink')}</button>` : `<div class="share"><div class="qr" ${job.token ? '' : 'hidden'}>${job.token ? qr(job.link) : ''}</div><div style="${job.token ? '' : 'grid-column:1/3'}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(message())}">${t('wa')}</a><button class="btn small line" data-do="copylink">${t('copylink')}</button><a class="link" target="_blank" rel="noopener" href="${esc(job.link)}">${t('tryhis')}</a></div></div>${job.token ? '' : `<p class="note">${t('carry')}</p>`}`;
 function stepWork() {
-  const p = progress(job); return `<h2>${t('workT')}</h2><p class="lead">${t('workL')}</p>${linkBox()}<div class="grp"><h3>${t('stepsN', { n: p.done, m: p.want })}</h3><div class="meter"><i style="width:${p.want ? p.done / p.want * 100 : 0}%"></i></div>${chips()}${stepsHTML(job, chk, room().id)}</div>${snagBox()}<div class="grp"><h3>${t('extraH')}</h3><p class="lead">${t('extraL')}</p>${job.link ? extrasHTML(job.extras, 'owner') : `<p>${t('linkfirst')}</p>`}</div>${foot(3)}`;
+  const p = progress(job); return `<h2>${t('workT')}</h2><p class="lead">${t('workL')}</p>${linkBox()}<div class="grp"><h3>${t('stepsN', { n: p.done, m: p.want })}</h3><div class="meter"><i style="width:${p.want ? p.done / p.want * 100 : 0}%"></i></div>${chips()}${stepsHTML(job, chk, room().id)}</div>${snagBox()}<div class="grp" id="gextra"><h3>${t('extraH')}</h3><p class="lead">${t('extraL')}</p>${job.link ? extrasHTML(job.extras, 'owner') : `<p>${t('linkfirst')}</p>`}</div>${foot(3)}`;
 }
 function stepBill() {
   const b = job.bill;
@@ -119,11 +122,14 @@ function payBox() {
 const upiLink = a => `upi://pay?pa=${encodeURIComponent(job.upi)}&am=${a}&cu=INR&tn=${encodeURIComponent('Naap ' + (job.rooms[0]?.name || ''))}`;
 function qr(s) { const q = qrcode(0, 'M'); q.addData(s); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
+const left = () => todo(job, chk, progress(job)), toStep = n => { if (job.step !== n) { job.step = n; sel = null; V?.measure(null); save(false); draw(true); } };
+const goItem = x => { toStep(x.step); setTimeout(() => tour('one', [{ at: x.at, k: 'dg_' + x.k, h: 'do_' + x.k }]), 60); };
+const openLeft = () => panel($('#dlg'), job, left(), { go: goItem, all: () => walk(left(), toStep), path: p => { job.path = p; save(false); draw(); openLeft(); } });
 function draw(top) {
   const keep = document.activeElement, id = keep?.name && P.contains(keep) ? [keep.name, keep.closest('[data-op],[data-ln]')?.outerHTML.slice(0, 40)] : null, sc = P.scrollTop;
   if (id && !top && job.step > 2) { chk = check(job); view(); return; }
   view(); const s = job.step; document.body.dataset.s = s;
-  P.innerHTML = `<div class="tapebar" style="--n:${s}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= s ? 'on' : ''}" data-step="${i}" ${i === s ? 'aria-current="step"' : ''}>${t('k5').split('|')[i - 1]}</button>`).join('')}</div>` + [stepRooms, stepQuotes, stepWork, stepBill, stepAgree][s - 1]();
+  P.innerHTML = `<div class="tapebar" style="--n:${s}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= s ? 'on' : ''}" data-step="${i}" ${i === s ? 'aria-current="step"' : ''}>${t('k5').split('|')[i - 1]}</button>`).join('')}</div>` + `<div id="left">${bar(left())}</div>` + [stepRooms, stepQuotes, stepWork, stepBill, stepAgree][s - 1]();
   P.scrollTop = top ? 0 : sc;
 }
 const setStep = n => { job.step = n; sel = null; V?.measure(null); save(false); draw(true); if (innerWidth < 901) scrollTo({ top: 0, behavior: 'smooth' }); greet(); };
@@ -140,17 +146,20 @@ P.addEventListener('input', e => {
   if (n === 'name') r.name = v.slice(0, 40) || t('hall');
   else if (n === 'l' || n === 'w') { if (dim(r, n, 2, 100)) { view(); V?.measure(null); requestAnimationFrame(() => V?.measure(n === 'l' ? 0 : 1)); } }
   else if (n === 'h') dim(r, 'h', 5, 30); else if (n === 'tileH') dim(r, 'tileH', 1, 30); else if (n === 'proofH') dim(r, 'proofH', .5, 30);
-  else if (op) { const o = r.openings[op.dataset.op]; if (n === 'otype') { o.type = v; if (v === 'door' && o.h < 6) { o.w = 3; o.h = 7; } save(); return draw(); } if (n === 'owall') o.wall = +v; if (n === 'ow') dim(o, 'w', .5, 40); if (n === 'oh') dim(o, 'h', .5, 30); }
+  else if (op) { const o = r.openings[op.dataset.op]; if (n === 'otype') { o.type = v; if (v === 'door' && o.h < 6) { o.w = 3; o.h = 7; } save(); return draw(); } if (n === 'owall') { o.wall = +v; delete o.x; } if (n === 'ow') dim(o, 'w', .5, 40); if (n === 'oh') dim(o, 'h', .5, 30); }
   else if (ln) { const l = job.bill.lines[ln.dataset.ln]; if (n === 'kind') { l.kind = v; save(); return draw(); } if (n === 'label') l.label = v; else { l[n] = num(); if (n !== 'amount' && l.qty && l.rate) { l.amount = Math.round(l.qty * l.rate * 100) / 100; ln.querySelector('[name=amount]').value = l.amount; } } }
   else if (n === 'total' || n === 'paid') job.bill[n] = num();
-  save(); view(); if ($('#tot')) { $('#tot').innerHTML = totals(); const o = matOut(); if ($('#o_p')) $('#o_p').textContent = o.p; if ($('#o_f')) $('#o_f').textContent = o.f; } if ($('#answer')) $('#answer').innerHTML = answer();
+  if (n === 'l' || n === 'w' || n === 'h' || n.startsWith('o')) job.touched = 1; save(); view(); if ($('#left')) $('#left').innerHTML = bar(left()); if ($('#tot')) { $('#tot').innerHTML = totals(); const o = matOut(); if ($('#o_p')) $('#o_p').textContent = o.p; if ($('#o_f')) $('#o_f').textContent = o.f; } if ($('#answer')) $('#answer').innerHTML = answer();
 });
 P.addEventListener('focusout', e => { if (/^plan/.test(e.target.name || '')) setTimeout(() => draw(), 60); });
 P.addEventListener('click', async e => {
+  if (e.target.closest('[data-design]')) { save(); return; } if (e.target.closest('[data-slip]')) { job.slipped = 1; save(false); setTimeout(() => $('#left') && ($('#left').innerHTML = bar(left())), 0); return; }
   const b = e.target.closest('button,[data-okline]'); if (!b) return; const d = b.dataset, r = room();
+  if ('left' in d) return openLeft(); if ('next1' in d) { const x = left().find(x => !x.done); return x && goItem(x); }
   if (d.step) return setStep(+d.step);
   if (d.room) { ri = +d.room; sel = null; return draw(); }
-  if (d.work) { r.work[d.work] = !r.work[d.work]; if (d.work === 'wall_tile') r.tileH = r.work.wall_tile ? Math.min(7, r.h) : 0; if (d.work === 'wardrobe' && r.work.wardrobe && !r.items.length) r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw(); }
+  if (d.work) { job.seenwork = 1; r.work[d.work] = !r.work[d.work]; if (d.work === 'wall_tile') r.tileH = r.work.wall_tile ? Math.min(7, r.h) : 0; if (d.work === 'wardrobe' && r.work.wardrobe && !r.items.length) r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw(); }
+  if (d.off) { r.off = r.off.includes(d.off) ? r.off.filter(k => k !== d.off) : [...r.off, d.off]; save(); return draw(); }
   if (d.rule) { job.rule.deduct = d.rule; save(); return draw(); }
   if (d.delop) { r.openings.splice(+d.delop, 1); save(); return draw(); }
   if (d.delln) { job.bill.lines.splice(+d.delln, 1); save(); return draw(); }
@@ -164,12 +173,12 @@ P.addEventListener('click', async e => {
   if (d.settle) return act({ type: 'settle', surface: d.settle, take: !!d.take });
   if (d.x) return act({ type: 'extra_answer', id: d.x, yes: !!d.yes });
   switch (d.do) {
-    case 'addroom': job.rooms.push(newRoom(`${t('k5').split('|')[0]} ${job.rooms.length + 1}`)); ri = job.rooms.length - 1; save(); return draw();
+    case 'addroom': job.rooms.push(newRoom(`${t('k5').split('|')[0]} ${job.rooms.length + 1}`)); adopt(job); ri = job.rooms.length - 1; save(); return draw();
     case 'delroom': job.rooms.splice(ri, 1); ri = 0; save(); return draw();
     case 'door': case 'window': r.openings.push({ id: uid(), wall: d.do === 'door' ? 3 : 0, type: d.do, w: d.do === 'door' ? 3 : 4, h: d.do === 'door' ? 7 : 4 }); save(); return draw();
     case 'ward': r.items.push({ id: uid(), w: 6, h: 7 }); save(); return draw();
     case 'addquo': job.quotes.push({ id: uid(), name: '', basis: 'measured', rate: 0, has: { putty: true, primer: true, coat2: true, material: true } }); save(); return draw();
-    case 'photo': return photoMeasure($('#dlg'), (k, w, hh) => { const r = room(); r[k] = Math.min(100, Math.max(2, w)); r.h = Math.min(30, Math.max(5, hh)); save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(k === 'l' ? 0 : 1)); });
+    case 'photo': return photoRoom($('#dlg'), o => { const r = room(); for (const k of ['l', 'w', 'h']) if (o[k]) r[k] = o[k]; save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(0)); toast(t('filled')); });
     case 'say': return say($('#say').value);
     case 'mic': return mic(b);
     case 'addline': job.bill.lines.push({ id: uid(), kind: 'wall_paint', label: '', qty: 0, rate: 0, amount: 0 }); save(); return draw();
@@ -206,7 +215,7 @@ async function makeLink(b) {
   catch (e) { if (!e.nostore && !e.offline) { toast(e.message); return draw(); } carry(); }
   save(false); draw();
 }
-function carry() { job.token = null; job.link = `${location.origin}/c#d=${pack({ k: job.key, title: job.title, rooms: job.rooms, rule: job.rule, bill: job.bill, answers: job.answers, extras: job.extras, done: job.done, payments: job.payments, upi: job.upi, snags: job.snags })}`; }
+function carry() { job.token = null; job.link = `${location.origin}/c#d=${pack({ k: job.key, title: job.title, rooms: job.rooms.map(({ things, px, py, type, floor, ...r }) => r), rule: job.rule, bill: job.bill, answers: job.answers, extras: job.extras, done: job.done, payments: job.payments, upi: job.upi, snags: job.snags })}`; }
 const note = (what, data = {}, by = 'owner') => job.log.push({ at: new Date().toISOString(), by, what, data });
 async function act(d) {
   if (job.token) { try { if (job.dirty) await sync(); document.activeElement?.blur(); take(await api('/jobs/' + job.token + '/act', d)); save(false); draw(); } catch (e) { toast(e.offline ? t('offline') : e.message); } return; }
@@ -221,7 +230,7 @@ async function act(d) {
 async function quoteIn() { // a contractor sent his quote as a link
   const m = location.hash.match(/^#q=(.+)$/); if (!m) return; history.replaceState(null, '', '/app');
   try { const q = unpack(m[1]), rooms = q.rooms.slice(0, 20).map(r => ({ ...newRoom(String(r.name).slice(0, 40)), ...r, id: uid() })); const r = await api('/check', { rooms, rule: { deduct: 'yes' }, bill: { lines: [] } }); if (!r) return; const j = newJob(); j.rooms = rooms; j.rule.deduct = 'yes'; j.title = String(q.cust || '').slice(0, 40); const tot = Math.max(0, +q.total || 0); j.quotes = [{ id: uid(), name: String(q.from || t('he')).slice(0, 40), basis: q.rates?.wall_paint ? 'measured' : 'lump', rate: q.rates?.wall_paint ? +q.rates.wall_paint : tot, has: { putty: true, primer: true, coat2: true, material: true } }];
-    job = j; ri = 0; job.step = 2; save(false); draw(true); toast(t('gotQuote', { n: j.quotes[0].name })); } catch { toast(t('badlink')); }
+    job = fix(j); ri = 0; job.step = 2; save(false); draw(true); toast(t('gotQuote', { n: j.quotes[0].name })); } catch { toast(t('badlink')); }
 }
 function reply() {   // his answers came back inside a link
   const m = location.hash.match(/^#r=(.+)$/); if (!m) return; history.replaceState(null, '', '/app');
@@ -246,8 +255,8 @@ $('#ask').onclick = () => chat($('#chat'), () => ({ job, chk: check(job), quotes
 const G = { 1: [['#box', 'tr1'], ['.say', 'tq1'], ['.chips:has([data-work])', 'tq2']], 2: [['.quo', 'tq3'], ['.quo .chips', 'tq4']], 3: [['[data-do=link], .share', 'tq5'], ['.stepsr', 'tq6'], ['#snags', 'snagL']], 4: [['#paste', 'tq7'], ['.plate', 'tq8']], 5: [['.surf', 'tq9'], ['#paybox', 'tq10']] };
 const guide = (first) => tour('s' + job.step, [...(first ? [['.tapebar', 'tr2']] : []), ...G[job.step], ...(first ? [['#ask', 'tr4']] : [])].map(([at, k]) => ({ at, k })));
 const demo = () => { const s = n => () => { if (job.step !== n) { job.step = n; sel = null; draw(true); } }; tour('demo', [{ at: '#box', k: 'dm1', go: s(1) }, { at: '.quo', k: 'dm2', go: s(2) }, { at: '.stepsr', k: 'dm3', go: s(3) }, { at: '.plate', k: 'dm4', go: s(4) }, { at: '.surf', k: 'dm5', go: s(5) }], { k: 'dmCon', go: () => { location.href = '/work?sample=1'; } }); };
-$('#help').textContent = '?'; $('#help').onclick = () => guide(false);
-const greet = () => { if (fresh('s' + job.step)) setTimeout(() => { if (!$('.tour') && !$('#dlg').open) guide(!Object.keys(mem.get('tours', {}) || {}).some(k => /^s\d/.test(k))); }, 700); };
+$('#help').textContent = '?'; $('#help').onclick = () => { const D = $('#dlg'); D.innerHTML = `<h2>${t('helpH')}</h2><div class="pickh"><button data-h="page"><b>${t('helpP')}</b><small>${t('helpPs')}</small></button><button data-h="left"><b>${t('helpL')}</b><small>${t('helpLs', { p: t('pa_' + pathOf(job)) })}</small></button><button data-h="demo"><b>${t('dm')}</b><small>${t('helpDs')}</small></button></div><button class="btn small line" data-close>${t('close')}</button>`; D.onclick = e => { const b = e.target.closest('button'); if (e.target !== D && !b) return; D.close(); const h = b?.dataset.h; if (h === 'page') guide(false); if (h === 'left') openLeft(); if (h === 'demo') location.href = '/app?sample=1&demo=1'; }; D.showModal(); };
+const greet = () => { if (qs.get('from') === 'start' && fresh('left')) { setTimeout(() => walk(left(), toStep, [{ at: '#left', k: 'dg_first' }]), 800); return; } if (fresh('s' + job.step)) setTimeout(() => { if (!$('.tour') && !$('#dlg').open) guide(!Object.keys(mem.get('tours', {}) || {}).some(k => /^s\d/.test(k))); }, 700); };
 langBar($('#lang'), () => { draw(); modes(); });
 reply(); draw(true); quoteIn(); modes(); addEventListener('hashchange', () => { reply(); quoteIn(); draw(); });
 poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
