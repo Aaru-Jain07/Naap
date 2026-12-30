@@ -31,7 +31,7 @@ export class Film {
       vec3 at(vec2 q){vec4 c=I*vec4(q*2.-1.,texture2D(D,q).r*2.-1.,1.);return c.xyz/c.w;}
       void main(){vec2 U=(floor(u/s)+.5)*s;float d=texture2D(D,U).r;if(d>.99999){gl_FragColor=vec4(1.);return;}vec3 p=at(U),a=at(U+vec2(s.x,0.))-p,a2=p-at(U-vec2(s.x,0.)),b=at(U+vec2(0.,s.y))-p,b2=p-at(U-vec2(0.,s.y));vec3 n=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));
       float R=1.9,o=0.,r0=rnd(gl_FragCoord.xy)*6.283;for(int i=0;i<12;i++){float k=(float(i)+.5)/12.,t=r0+float(i)*2.39996;vec2 q=(floor((U+vec2(cos(t)*P[0][0],sin(t)*P[1][1])*k*R*.5/max(.4,-p.z))/s)+.5)*s;vec3 v=at(q)-p;float l=length(v);o+=max(0.,dot(n,v)/(l+.0001)-.12)*smoothstep(R*1.3,0.,l);}
-      gl_FragColor=vec4(vec3(clamp(1.-o*.2,0.,1.)),1.);}`, { D: U(null), P: U(new T.Matrix4()), I: U(new T.Matrix4()), s: U(new T.Vector2()) });
+      gl_FragColor=vec4(vec3(clamp(1.-o*.145,0.,1.)),1.);}`, { D: U(null), P: U(new T.Matrix4()), I: U(new T.Matrix4()), s: U(new T.Vector2()) });
     // Light haze: twelve steps from the eye to whatever it sees, each asking the sun's shadow map "are you lit?". Lit air glows, so the window throws real shafts.
     this.fog = M(`
       uniform sampler2D D;uniform sampler2DShadow H;uniform mat4 I,W,L;uniform vec3 eye,sun,col;uniform float t,k;

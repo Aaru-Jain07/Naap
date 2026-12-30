@@ -45,7 +45,9 @@ def tidy(steps, rooms):
             o['photo'] = True
         if isinstance(r.get('walls'), list) and len(r['walls']) == 4:
             o['walls'] = [c.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c or '')) else '' for c in r['walls']]
-        o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else ''}
+        o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else '',
+                      **{q: v for q in ('w', 'h') for v in [num(x.get(q), 0.3, 40)] if v is not None},
+                      **({'c2': [c.lower() for c in x['c2'][:3] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c2'), list) else {})}
                      for x in (r.get('seen') or [])[:16] if isinstance(x, dict) and x.get('k') in THINGS]
         if not o['seen']:
             del o['seen']

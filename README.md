@@ -165,16 +165,16 @@ Third-party parts are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Room size from photos
 
-The brief asks how big the house is, then which part to design, then for one photo from each corner of a room (one photo also works).
+The brief asks how big the house is, then which part to design, then for one photo from each corner of a room. One photo also works, and they may come in any order.
 
-1. Depth Anything V2 Small runs inside the browser and gives the shape of what each photo sees. YOLOX finds the furniture, so a bed top is not taken for the floor.
-2. `web/js/size-core.js` turns each photo into unscaled distances, then looks for the one room that explains all of them: phone height near 5 ft, ceiling near 10 ft, walls that agree from every corner.
-3. A box with that size and up to four cameras is fitted to the wall, floor and ceiling lines together. If a photo has lost its lens data (WhatsApp removes it), the lens is solved for too.
-4. Furniture is placed where it stands: each photo's camera is known by then, so the same sofa seen from three corners is one sofa. Every wall keeps its own colour.
+1. **The lens** (`web/js/size-lines.js`). WhatsApp removes a photo's lens data, so it is read from the picture: a room is built from three directions at right angles, and only one lens and one tilt make its long straight edges agree with them. On 32 test pictures it finds 26 mm to within half a millimetre, and it recognises 0.5x wide-angle photos.
+2. **The shape.** Depth Anything V2 Small runs in the browser. `web/js/size-core.js` looks for the one room that explains all photos.
+3. **The scale.** Things whose size hardly changes from home to home say how high the phone was held: a mattress is about 6 1/4 ft long, a grown person about 5 1/3 ft tall, a chair 2 3/4 ft. Without any of them, 5 ft is assumed.
+4. **What is where.** The same bed in two photos settles which corner each was taken from. Furniture goes where it stands. A wall in several strong colours is taken for a wardrobe, with its own colours.
 
 A side typed from a tape is never changed, and helps to correct the others.
 
-**How close it is.** 32 computer-made photos of 8 furnished rooms, one with a bunk bed and one with a cupboard beside the camera: with four photos, 12 of 16 sides were within 1 ft and the worst was 2 ft off. With one photo the typical error is about 9%, and some are far worse. It has not been measured on real homes yet, so bills should use a tape. `tests/size.mjs` tests the maths.
+**How close it is.** 32 computer-made photos of 8 furnished rooms with their lens data removed: with all photos of a room, 16 of 16 sides came out within 1 ft. On the first real bedroom (three wide-angle WhatsApp photos) it gives 14'9 x 11'6 x 9'3; that room has not been checked with a tape yet. Bills should use a tape.
 
 ## How the 3D rooms are made to look real
 
