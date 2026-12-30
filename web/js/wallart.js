@@ -21,7 +21,8 @@ export function drawWall(cv, A, room, i, o) {   // o: k pixels per foot, p/t pro
   if ((room.work.wall_paint && !room.off?.includes('p' + i) || o.force) && o.p > 0) {
     const top = 0, bot = Y(th), full = o.p >= 1, x = o.p * (ln + .5); g.save(); g.beginPath(); g.moveTo(0, top); if (full) { g.rect(0, top, W, bot - top); } else { for (let y = h; y >= th - .1; y -= .12) g.lineTo(rag(x, y), Y(y)); g.lineTo(0, bot); g.closePath(); } g.clip();
     g.fillStyle = '#fbfaf6'; g.globalAlpha = .72; g.fillRect(0, 0, W, H); g.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.fillStyle = o.colour; g.fillRect(0, 0, W, H);
-    for (let l = 0; l * .75 < ln; l++) { g.fillStyle = rnd(l + i * 31) > .5 ? 'rgba(0,0,0,.022)' : 'rgba(0,0,0,.008)'; g.fillRect(l * .75 * k, 0, .75 * k, H); g.fillStyle = 'rgba(0,0,0,.028)'; g.fillRect((l * .75 + .7) * k, 0, k * .035, H); }
+    if (full) for (let l = 0; l < ln * 1.6; l++) { const cx = rnd(l * 3 + i * 7) * W, cy = rnd(l * 5 + i * 11) * H, R = (1 + rnd(l * 7 + i) * 2.2) * k, q = g.createRadialGradient(cx, cy, 0, cx, cy, R); q.addColorStop(0, 'rgba(70,55,35,.028)'); q.addColorStop(1, 'rgba(70,55,35,0)'); g.fillStyle = q; g.fillRect(cx - R, cy - R, R * 2, R * 2); } // dry paint: soft uneven patches, no roller lines
+    else for (let l = 0; l * .75 < ln; l++) { g.fillStyle = rnd(l + i * 31) > .5 ? 'rgba(0,0,0,.022)' : 'rgba(0,0,0,.008)'; g.fillRect(l * .75 * k, 0, .75 * k, H); g.fillStyle = 'rgba(0,0,0,.028)'; g.fillRect((l * .75 + .7) * k, 0, k * .035, H); }
     if (!full) { g.globalCompositeOperation = 'screen'; const q = g.createLinearGradient((x - 1.6) * k, 0, x * k, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(255,255,255,.17)'); g.fillStyle = q; g.fillRect(0, 0, W, H); } g.restore();
   }
   if (th > 0) {

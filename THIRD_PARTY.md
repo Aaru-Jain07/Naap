@@ -12,3 +12,8 @@
 - **YOLOX-Tiny** (Megvii, Apache 2.0), weights stored as 8-bit numbers in `web/vendor/eye/yolox-tiny.onnx`: finds furniture in a photo, inside the browser.
 - **ONNX Runtime Web** (Microsoft, MIT) in `web/vendor/eye/`: runs that model.
 - **Depth Anything V2 Small, metric indoor** (`web/vendor/eye/depth-room.onnx`, packed to 8 bits): Apache 2.0, by Lihe Yang and others. ONNX export by fabio-sim, Apache 2.0. Used in the browser to estimate a room's size from one photo.
+- **Furniture models** (`web/models`), from the Khronos glTF Sample Assets, made smaller for the web and dyed in the user's colours:
+  - `sofa.glb`: Glam Velvet Sofa, by Eric Chadwick, 2021, Wayfair, LLC, CC BY 4.0
+  - `armchair.glb`: Chair Damask Purplegold, by Eric Chadwick, 2021, Wayfair, LLC, CC BY 4.0
+  - `plant.glb`: Diffuse Transmission Plant, original by Rico Cilliers, 2021, CC0; materials by Eric Chadwick, 2024, Darmstadt Graphics Group GmbH, CC BY 4.0
+- **GLTFLoader** (`web/vendor/gltf.js`): three.js r188, MIT.

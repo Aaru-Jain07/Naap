@@ -171,3 +171,23 @@ Stand in a corner, phone upright at eye level, far corner, floor and ceiling in 
 - Photos sent through WhatsApp lose their lens data, so the answer is rougher and the screen says so.
 - A typed size always wins, and the bill should use a tape.
 
+## How the 3D rooms are made to look real
+
+All twelve run in "Walk inside" on a computer; phones keep the cheaper ones and drop the rest when frames get slow.
+
+| Technique | Where |
+|---|---|
+| Procedural noise | plaster patches, cloth creases, rug pile, haze |
+| Normal maps | plaster, tiles, planks, wood grain, cloth (`soft.js` builds them from height pictures) |
+| Roughness maps | tiles against grout, polished doors, paint |
+| Ambient occlusion | 12 taps, rebuilt from depth |
+| Soft shadows | one sun through real window holes and grills |
+| Light through thin things | leaves, curtains, lampshades |
+| Planar reflection | tile and marble floors |
+| Water caustics | wall and ceiling near a tub, basin or bucket |
+| Fresnel rim light | cloth, wood, leaves |
+| Volumetric haze | twelve steps per ray through the sun's shadow map |
+| Bloom | lamps and windows only |
+| ACES tone mapping | last step, with dither |
+
+"Take photo" goes further and traces real light paths on the graphics chip.
