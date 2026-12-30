@@ -206,6 +206,31 @@ class Photos(unittest.TestCase):
             talk.ask = broken; o = self.send(wish=[{'type': 'hall'}], photos=[self.PIC])[1]; self.assertEqual((o['by'], len(o['steps'][0]['rooms'])), ('rules', 1))
         finally: talk.ask = real; os.environ.pop('GEMINI_API_KEY')
 
+class Deal(unittest.TestCase):
+    def setUp(self): app._hits.clear(); s, o = call('POST', '/api/jobs', job([])); self.own, self.con = o['owner'], o['contractor']
+    def act(self, who, **k): return call('POST', '/api/jobs/%s/act' % who, k)
+    def test_price_change_accept(self):
+        self.assertEqual(self.act(self.own, type='offer', rates={'wall_paint': 20})[0], 400); self.assertEqual(self.act(self.con, type='offer', rates={})[0], 400)
+        s, o = self.act(self.con, type='offer', rates={'wall_paint': 24, 'dragon': 5}, days=6, start='2027-01-12', note='Two <b>coats'); f = o['job']['offer']; A = sum(x['use'] for x in o['check']['surfaces'] if x['kind'] == 'wall_paint')
+        self.assertEqual((s, f['state'], f['total'], list(f['rates']), f['days']), (200, 'sent', round(A * 24), ['wall_paint'], 6)); self.assertNotIn('<', f['note'])
+        self.assertEqual(self.act(self.own, type='offer_answer', to='change')[0], 400); self.assertEqual(self.act(self.con, type='offer_answer', to='yes')[0], 400)
+        self.assertEqual(self.act(self.own, type='offer_answer', to='change', ask='22 karo')[1]['job']['offer']['ask'], '22 karo'); self.act(self.con, type='offer', rates={'wall_paint': 22})
+        o = self.act(self.own, type='offer_answer', to='yes')[1]; self.assertEqual(o['job']['offer']['state'], 'yes'); self.assertTrue(o['sealed']); self.assertEqual(self.act(self.con, type='offer', rates={'wall_paint': 30})[0], 400)
+    def test_messages(self):
+        self.act(self.own, type='msg', text='Kab aaoge?'); o = self.act(self.con, type='msg', text='Kal subah')[1]; self.assertEqual([(m['by'], m['text']) for m in o['job']['msgs']], [('owner', 'Kab aaoge?'), ('contractor', 'Kal subah')]); self.assertEqual(self.act(self.con, type='msg', text=' ')[0], 400)
+    def test_ai_numbers_must_be_real(self):
+        from naap import ai
+        self.assertTrue(ai.honest('Rs 1,200 lagega', {'a': 1200})); self.assertFalse(ai.honest('Rs 900 lagega', {'a': 1200})); self.assertTrue(ai.honest('\u20b9\u0967\u0968\u0966\u0966', {'a': 1200}))
+        self.assertEqual(ai.rules_offer('paint 24, chhat 18, 6 din'), {'rates': {'wall_paint': 24, 'ceiling_paint': 18}, 'days': 6}); U = '/api/jobs/%s/ai' % self.con
+        self.assertEqual(call('POST', U, {'task': 'reply'})[0], 501); self.assertEqual(call('POST', U, {'task': 'offer', 'text': 'paint chaubis rupaye'})[1]['rates'], {'wall_paint': 24})
+        real, os.environ['GEMINI_API_KEY'] = ai.ask, 'x'
+        try:
+            ai.ask = lambda p, w=0: {'options': ['Theek hai', '\u20b977777 dijiye', '']}; self.assertEqual(call('POST', U, {'task': 'reply', 'lang': 'hg'})[1]['options'], ['Theek hai'])
+            ai.ask = lambda p, w=0: {'lines': ['Pay 500']}; self.assertIsNone(call('POST', U, {'task': 'translate', 'texts': ['400 do']})[1]['lines'])
+            ai.ask = lambda p, w=0: {'found': [{'k': 'damp', 'room': 'zz', 'what': 'x', 'sure': 'very'}, {'k': 'ghost'}]}; self.assertEqual(call('POST', '/api/ai', {'task': 'inspect', 'text': 'x'})[1]['found'], [{'k': 'damp', 'room': None, 'what': 'x', 'sure': 'low'}])
+            ai.ask = lambda p, w=0: {'answer': 'You owe \u20b999999'}; self.assertEqual(call('POST', U, {'task': 'ask', 'text': 'kitna'})[1]['answer'], '')
+        finally: ai.ask = real; os.environ.pop('GEMINI_API_KEY')
+
 class Parity(unittest.TestCase):
     def test_every_language_is_complete(self):
         r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'words.mjs')], capture_output=True, text=True)

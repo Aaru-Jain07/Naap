@@ -6,6 +6,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 
+from . import ai
 from . import bill as billmod
 from . import measure
 from . import push
@@ -134,7 +135,7 @@ def log(job, by, what, **data):
 
 
 def view(job, role):
-    out = {k: job.get(k) for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v', 'done', 'payments', 'upi', 'snags')}
+    out = {k: job.get(k) for k in ('title', 'rooms', 'rule', 'bill', 'answers', 'extras', 'log', 'v', 'done', 'payments', 'upi', 'snags', 'msgs', 'offer')}
     if role == 'owner':          # the other quotes are the owner's own business
         out['quotes'] = job.get('quotes', [])
     return {'role': role, 'job': out, 'check': measure.check(job), 'sealed': seal(job)}
@@ -172,7 +173,7 @@ def change(token, fn):
     for i in range(8):
         ref, raw = load(token)
         job = json.loads(raw)
-        for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', [])):
+        for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', []), ('msgs', []), ('offer', None)):
             job.setdefault(k, v)
         fn(job, ref['role'])
         if len(job['log']) > 400:
@@ -189,7 +190,7 @@ def create(d):
     job = clean(d)
     if not job['rooms']:
         raise Bad(400, 'Add a room first')
-    job.update(answers={}, extras=[], log=[], v=1, done={}, payments=[], upi='', snags=[])
+    job.update(answers={}, extras=[], log=[], v=1, done={}, payments=[], upi='', snags=[], msgs=[], offer=None)
     log(job, 'owner', 'made', rooms=len(job['rooms']), billed=measure.check(job)['billed'])
     jid, own, con = secrets.token_hex(12), secrets.token_urlsafe(18), secrets.token_urlsafe(18)
     st = store()
@@ -221,7 +222,7 @@ def update(token, d):
 
 def act(token, d):
     t, photo = d.get('type'), None
-    if t == 'done' and d.get('photo'):
+    if t in ('done', 'msg') and d.get('photo'):
         if not re.fullmatch(r'data:image/jpeg;base64,[A-Za-z0-9+/=]{100,160000}', str(d['photo'])):
             raise Bad(400, 'That photo is too big')
         ref, _ = load(token)
@@ -256,6 +257,33 @@ def act(token, d):
             else:
                 del job['answers'][i]
                 log(job, role, 'asked_again', surface=i)
+        elif t == 'offer':          # the contractor answers the owner's list with his price, his days and what he will not do
+            if role != 'contractor' or (job['offer'] or {}).get('state') == 'yes':
+                raise Bad(400, 'Only the contractor can send a price, before it is accepted')
+            kinds = {x['kind'] for x in surf.values()}
+            no = [k for k in (d.get('no') or []) if k in kinds]
+            rates = {k: n(v, 0.01, 1e5, 'Rate') for k, v in (d.get('rates') or {}).items() if k in kinds and k not in no and v}
+            if not rates:
+                raise Bad(400, 'Write at least one rate')
+            total = round(sum(x['use'] * rates.get(x['kind'], 0) for x in surf.values()))
+            job['offer'] = {'rates': rates, 'no': no, 'days': int(n(d['days'], 1, 365, 'Days')) if d.get('days') else None, 'start': d.get('start') if re.fullmatch(r'\d{4}-\d\d-\d\d', str(d.get('start') or '')) else '',
+                            'note': s(d.get('note'), 300), 'name': s(d.get('name'), 40), 'state': 'sent', 'ask': '', 'total': total, 'at': now()}
+            log(job, role, 'offered', amount=total)
+        elif t == 'offer_answer':
+            o = job['offer']
+            if role != 'owner' or not o or o['state'] not in ('sent', 'change'):
+                raise Bad(400, 'There is no price to answer')
+            to = d.get('to')
+            if to not in ('yes', 'no', 'change') or (to == 'change' and not s(d.get('ask'), 300)):
+                raise Bad(400, 'Say what should change')
+            o['state'], o['ask'] = to, s(d.get('ask'), 300) if to == 'change' else ''
+            log(job, role, 'offer_' + to, amount=o['total'], label=o['ask'][:80])
+        elif t == 'msg':
+            text = s(d.get('text'), 600)
+            if not text and not photo:
+                raise Bad(400, 'Write a message')
+            job['msgs'] = (job['msgs'] + [{'id': secrets.token_hex(4), 'by': role, 'text': text, 'photo': photo, 'at': now()}])[-150:]
+            log(job, role, 'said', words=hashlib.sha256((text + (d.get('photo') or '')).encode()).hexdigest()[:16])
         elif t == 'extra':
             if len(job['extras']) >= 30:
                 raise Bad(400, 'Too many extras')
@@ -383,6 +411,22 @@ def handle(method, path, body, ip='local'):
             if not raw:
                 raise Bad(404, 'Photo not found')
             return 200, {'photo': raw}
+        m = re.fullmatch(r'/api/(?:jobs/([A-Za-z0-9_-]+)/)?ai', path)
+        if m and method == 'POST':
+            limit(ip, 'ai', 20, 60)
+            limit(ip, 'aiday', 300, 86400)
+            job, role = None, 'owner'
+            if m.group(1):
+                ref, raw = load(m.group(1))
+                job, role = json.loads(raw), ref['role']
+            try:
+                out = ai.run(d, job, role)
+            except Exception as e:
+                print('naap ai', type(e).__name__)
+                raise Bad(502, 'AI could not answer just now. Try again.')
+            if out is None:
+                raise Bad(501, 'AI is off on this server')
+            return 200, out
         if path == '/api/house' and method == 'POST':
             limit(ip, 'ai', 15, 60)
             limit(ip, 'aiday', 200, 86400)
@@ -408,7 +452,7 @@ def handle(method, path, body, ip='local'):
             if method == 'GET' and not m.group(2):
                 ref, raw = load(m.group(1))
                 job = json.loads(raw)
-                for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', [])):
+                for k, v in (('done', {}), ('payments', []), ('upi', ''), ('quotes', []), ('snags', []), ('msgs', []), ('offer', None)):
                     job.setdefault(k, v)
                 return 200, view(job, ref['role'])
             limit(ip, 'edit', 240, 60)

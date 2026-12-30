@@ -18,7 +18,7 @@ export function roomLabel(chk, rid, sel) {
     return { cls: st + (ss.some(s => s.id === sel) ? ' sel' : ''), html: `<b>${esc(k === 'w' ? t('wallN', { x: NAMES[i] }) : t(k === 'c' ? 'ceilingN' : 'floorN'))}</b> <span>${ss.map(s => area(s.use)).join(' + ')} ${t('sqft')}</span>` }; };
 }
 export function logHTML(log, me) {
-  return '<ol class="log">' + log.slice().reverse().slice(0, 40).map(e => { const d = e.data || {}, who = e.by === me ? t('you') : t(e.by === 'owner' ? 'owner' : 'he'), names = (d.surfaces || (d.surface ? [d.surface] : [])).map(surfName);
+  return '<ol class="log">' + log.filter(e => e.what !== 'said').reverse().slice(0, 40).map(e => { const d = e.data || {}, who = e.by === me ? t('you') : t(e.by === 'owner' ? 'owner' : 'he'), names = (d.surfaces || (d.surface ? [d.surface] : [])).map(surfName);
     return `<li><time>${new Date(e.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time><span>${who} ${esc(t('l_' + e.what, { n: names.length > 3 ? names.length : names.join(', '), a: d.area ?? '', l: d.label ?? '', s: d.stage ? stageName(d.stage) : '', m: d.amount ? money(d.amount) : '' }))}</span></li>`; }).join('') + '</ol>';
 }
 export function extrasHTML(list, me) {
