@@ -373,10 +373,10 @@ def handle(method, path, body, ip='local'):
                 st = store().name
             except Bad:
                 st = 'none'
-            return 200, {'ok': True, 'store': st, 'photo': bool(os.environ.get('GEMINI_API_KEY'))}
-        if path == '/api/health/ai':      # open this in a browser to see whether the Gemini key works
+            return 200, {'ok': True, 'store': st, 'photo': talk.ai_on()}
+        if path == '/api/health/ai':      # open this in a browser to see which AI key works
             limit(ip, 'aicheck', 5, 60)
-            return 200, {'ai': talk.works()}
+            return 200, talk.works()
         d = {}
         if method in ('POST', 'PUT'):
             if len(body) > 4_300_000:

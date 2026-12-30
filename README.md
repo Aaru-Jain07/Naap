@@ -137,6 +137,7 @@ Import the repo in Vercel. No build settings are needed. Optional keys, on the s
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Live updates, photos and payment confirmations between both people. Without them the link itself carries the job |
 | `VAPID_PRIVATE_KEY` | Not needed: Naap makes its own notification key and keeps it in the storage. Set 64 hex digits here to use your own |
 | `GEMINI_API_KEY` | Free speech for the house, floor plan photos, and better reading of bill photos |
+| `GROQ_API_KEY` | Backup for all of that: used when Gemini fails, or alone when there is no Gemini key |
 
 ## What is real, and what is not yet
 

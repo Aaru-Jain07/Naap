@@ -137,46 +137,77 @@ def prompt(rooms, image):
             + 'Present house: ' + json.dumps(rooms, ensure_ascii=False)[:9000])
 
 
-def ask(parts, wait=24):
-    """Asks Gemini for JSON. A busy, retired or used-up model gives way to the lighter one."""
-    key = (os.environ.get('GEMINI_API_KEY') or '').strip()
-    if not key:
+key = lambda n: (os.environ.get(n) or '').strip()
+ai_on = lambda: bool(key('GEMINI_API_KEY') or key('GROQ_API_KEY'))
+PASS = (KeyError, IndexError, ValueError, TypeError, OSError)     # anything that means "try the next one"
+
+
+def gemini(model, parts, left):
+    body = {'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}
+    req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key('GEMINI_API_KEY')})
+    with urllib.request.urlopen(req, timeout=left) as r:
+        out = json.loads(r.read())
+    return ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'] if not p.get('thought'))
+
+
+def groq(model, parts, left):
+    """The same question for Groq. It takes three pictures at most, and this model gives boxes as x1, y1, x2, y2."""
+    said, pics = [], 0
+    for p in parts[1:]:
+        if 'text' in p:
+            said.append({'type': 'text', 'text': p['text']})
+        elif pics < 3:
+            pics += 1
+            said.append({'type': 'image_url', 'image_url': {'url': 'data:%s;base64,%s' % (p['inline_data']['mime_type'], p['inline_data']['data'])}})
+    rule = parts[0]['text'].replace('"box_2d":[ymin,xmin,ymax,xmax]', '"bbox_2d":[x1,y1,x2,y2]') + ' Answer with one JSON object only.'
+    body = {'model': model, 'temperature': 0, 'max_completion_tokens': 8000, 'response_format': {'type': 'json_object'}, 'reasoning_effort': 'none', 'messages': [{'role': 'system', 'content': rule}, {'role': 'user', 'content': said if pics else '\n'.join(p['text'] for p in said)}]}
+    req = urllib.request.Request('https://api.groq.com/openai/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key('GROQ_API_KEY'), 'User-Agent': 'naap/1.0'})
+    with urllib.request.urlopen(req, timeout=left) as r:
+        out = json.loads(r.read())
+    return re.sub(r'(?s)^.*</think>', '', out['choices'][0]['message']['content'])
+
+
+def line_up():
+    g = [(gemini, m) for m in dict.fromkeys([key('GEMINI_MODEL') or 'gemini-flash-latest', 'gemini-flash-lite-latest'])] if key('GEMINI_API_KEY') else []
+    return g + ([(groq, key('GROQ_MODEL') or 'qwen/qwen3.8-27b')] if key('GROQ_API_KEY') else [])
+
+
+def ask(parts, wait=24, who=None):
+    """Asks for JSON: Gemini first, its lighter model next, then Groq. Each takes over when the one before fails."""
+    L = who or line_up()
+    if not L:
         return None
-    body = json.dumps({'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}).encode()
     end, last = time.time() + wait, None
-    for model in dict.fromkeys([os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest', 'gemini-flash-lite-latest']):
+    for i, (use, model) in enumerate(L):
         left = end - time.time()
         if left < 3:
             break
-        req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, body, {'Content-Type': 'application/json', 'x-goog-api-key': key})
+        spare = i < len(L) - 1 and L[-1][0] is groq            # keep some time for the backup
         try:
-            with urllib.request.urlopen(req, timeout=left) as r:
-                out = json.loads(r.read())
-            said = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'] if not p.get('thought'))
+            said = use(model, parts, left * .6 if spare else left)
             data = json.loads(re.sub(r'^\s*```(?:json)?|```\s*$', '', said))
             return data if isinstance(data, dict) else {'steps': data, 'items': data}
-        except urllib.error.HTTPError as e:
+        except PASS as e:
             last = e
-            print('naap gemini', model, e.code)
-            if e.code not in (404, 429, 500, 502, 503, 504):
-                raise
-        except (KeyError, IndexError, ValueError) as e:
-            last = e
-            print('naap gemini', model, type(e).__name__)
-    raise last or TimeoutError('gemini')
+            print('naap ai', model, getattr(e, 'code', '') or type(e).__name__)
+    raise last or TimeoutError('ai')
 
 
 def works():
-    """Does the key really work? -> 'yes', 'no key', or the reason in plain words."""
-    if not (os.environ.get('GEMINI_API_KEY') or '').strip():
-        return 'no key'
-    try:
-        ask([{'text': 'Return {"ok":true}'}, {'text': 'ok?'}], 20)
-        return 'yes'
-    except urllib.error.HTTPError as e:
-        return {400: 'the key is wrong', 401: 'the key is wrong', 403: 'the key is not allowed to use Gemini', 429: 'the free limit is used up for now'}.get(e.code, 'Gemini answered %d' % e.code)
-    except Exception as e:
-        return 'no answer: ' + type(e).__name__
+    """Which AI really answers? -> {'gemini': 'yes' or why not, 'groq': the same}"""
+    def one(who):
+        if not who:
+            return 'no key'
+        try:
+            ask([{'text': 'Return {"ok":true} as JSON.'}, {'text': 'ok?'}], 20, who)
+            return 'yes'
+        except urllib.error.HTTPError as e:
+            return {400: 'the key or the request is wrong', 401: 'the key is wrong', 403: 'the key is not allowed', 404: 'that model is gone', 429: 'the free limit is used up for now'}.get(e.code, 'it answered %d' % e.code)
+        except Exception as e:
+            return 'no answer: ' + type(e).__name__
+    L = line_up()
+    out = {n: one([x for x in L if x[0] is f]) for n, f in (('gemini', gemini), ('groq', groq))}
+    return {'ai': 'yes' if 'yes' in out.values() else 'no', **out}
 
 
 # ---------- the same without AI ----------
@@ -405,7 +436,7 @@ def from_photos(d, rooms):
     for i, w in enumerate(wish):
         said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:30] if isinstance(x, dict)) if w.get('seen') else ''))
     steps, by = None, 'rules'
-    if pics and os.environ.get('GEMINI_API_KEY'):
+    if pics and ai_on():
         parts = [{'text': '\n'.join(said)}]
         for p in pics:
             m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(p.get('image') if isinstance(p, dict) else ''))
@@ -447,11 +478,11 @@ def understand(d):
     if img:
         m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(img))
         parts = [{'text': 'Read this floor plan.' + (' The person adds: ' + text if text else '')}, {'inline_data': {'mime_type': m.group(1), 'data': m.group(2)}}] if m else None
-        if not parts or not os.environ.get('GEMINI_API_KEY'):
+        if not parts or not ai_on():
             return None
     else:
         parts = [{'text': 'Chosen room: %s\nThe person says: %s' % (str(d.get('here') or '')[:12], text)}]
-    if os.environ.get('GEMINI_API_KEY'):
+    if ai_on():
         try:
             out = ask([{'text': prompt(rooms, bool(img))}, *parts])
             steps = tidy(out.get('steps') or [], rooms)

@@ -1,9 +1,7 @@
 """Reads a bill. Pasted text goes through fixed rules. A photo can go to Gemini when GEMINI_API_KEY is set
 on the server; the person always checks the numbers before they are used."""
 import json
-import os
 import re
-import urllib.request
 
 from .measure import KINDS
 
@@ -86,18 +84,10 @@ PROMPT = ('This is a home-work bill from India (paint or tiles). Copy the number
 
 
 def read_photo(b64, mime):
-    key = os.environ.get('GEMINI_API_KEY')
-    if not key:
+    from .talk import ask
+    data = ask([{'text': PROMPT}, {'text': 'The bill:'}, {'inline_data': {'mime_type': mime, 'data': b64}}], 40)
+    if data is None:
         return None
-    model = os.environ.get('GEMINI_MODEL', 'gemini-flash-latest')
-    body = {'contents': [{'parts': [{'text': PROMPT}, {'inline_data': {'mime_type': mime, 'data': b64}}]}],
-            'generationConfig': {'temperature': 0, 'response_mime_type': 'application/json'}}
-    req = urllib.request.Request(
-        'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model,
-        json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key})
-    with urllib.request.urlopen(req, timeout=25) as r:
-        out = json.loads(r.read())
-    data = json.loads(out['candidates'][0]['content']['parts'][0]['text'])
     ok = lambda n: float(n) if isinstance(n, (int, float)) and 0 <= n < 1e8 else None
     lines = []
     for l in (data.get('lines') or [])[:30]:

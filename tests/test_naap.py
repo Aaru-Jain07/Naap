@@ -2,7 +2,7 @@ import json, os, random, subprocess, sys, tempfile, threading, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ['NAAP_DB'] = os.path.join(tempfile.mkdtemp(), 't.db')
-for k in ('UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL', 'GEMINI_API_KEY', 'VERCEL'): os.environ.pop(k, None)
+for k in ('UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL', 'GEMINI_API_KEY', 'GROQ_API_KEY', 'VERCEL'): os.environ.pop(k, None)
 from naap import app, bill, measure
 
 def room(**k):
@@ -179,6 +179,31 @@ class Talk(unittest.TestCase):
         r = next(s for s in (r['steps'] if isinstance(r, dict) else r[0]) if s['op'] == 'new')['rooms'][0]
         self.assertEqual([o['type'] for o in r['opens']], ['window'])
         self.assertEqual((r['seen'][0]['c2'], r['seen'][0]['fix'], r['seen'][1]['x'], r['seen'][1]['y']), (['#964b36'], True, 7, 6))
+
+    def test_groq_takes_over(self):
+        import io, urllib.error, urllib.request
+        from naap import ai, talk
+        real, asked, good = urllib.request.urlopen, [], [False]
+        def fake(req, timeout=None):
+            asked.append(req.full_url.split('/')[2])
+            if 'google' in req.full_url:
+                if not good[0]: raise urllib.error.HTTPError(req.full_url, 403, 'no', {}, None)
+                return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'text': '{"items":[{"k":"ac","box_2d":[100,200,300,400]}]}'}]}}]}).encode())
+            b = json.loads(req.data)
+            self.assertIn('"bbox_2d":[x1,y1,x2,y2]', b['messages'][0]['content']); self.assertEqual(req.get_header('Authorization'), 'Bearer g')
+            return io.BytesIO(json.dumps({'choices': [{'message': {'content': '{"items":[{"k":"ac","bbox_2d":[200,100,400,300]}]}'}}]}).encode())
+        q = {'task': 'survey', 'lang': 'en', 'text': 'bedroom', 'image': 'data:image/jpeg;base64,AAAA'}
+        try:
+            urllib.request.urlopen = fake; os.environ['GROQ_API_KEY'] = 'g'
+            for gem in ('', 'x'):
+                os.environ['GEMINI_API_KEY'] = gem; asked.clear()
+                self.assertEqual(ai.run(q)['items'][0]['box'], [.2, .1, .4, .3]); self.assertEqual(asked[-1], 'api.groq.com')
+            good[0] = True; asked.clear(); self.assertEqual(ai.run(q)['items'][0]['box'], [.2, .1, .4, .3]); self.assertNotIn('api.groq.com', asked)
+            pic = {'inline_data': {'mime_type': 'image/jpeg', 'data': 'AA'}}; seen = []
+            urllib.request.urlopen = lambda r, timeout=None: (seen.append(json.loads(r.data)), io.BytesIO(b'{"choices":[{"message":{"content":"{}"}}]}'))[1]
+            talk.ask([{'text': 'JSON'}] + [pic] * 5, 9, [(talk.groq, 'm')]); self.assertEqual(sum(c['type'] == 'image_url' for c in seen[0]['messages'][1]['content']), 3)
+        finally:
+            urllib.request.urlopen = real; os.environ.pop('GEMINI_API_KEY', None); os.environ.pop('GROQ_API_KEY', None)
 
     def test_changes(self):
         for x, want in [('bedroom ki wall B par ek khidki lagao', [('window', 'b', 1)]), ('sofa hatao aur ek jhula lagao', [('remove', 'h', 'sofa3'), ('add', 'h', 'jhula')]), ('hall ko 16 by 12 karo', [('size', 'h', 16)]), ('paint the hall green', [('paint', 'h', '#a9b67c')]), ('kitchen ka floor marble karo', [('floor', 'k', 'marble')]),
