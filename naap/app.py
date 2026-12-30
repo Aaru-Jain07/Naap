@@ -374,6 +374,9 @@ def handle(method, path, body, ip='local'):
             except Bad:
                 st = 'none'
             return 200, {'ok': True, 'store': st, 'photo': bool(os.environ.get('GEMINI_API_KEY'))}
+        if path == '/api/health/ai':      # open this in a browser to see whether the Gemini key works
+            limit(ip, 'aicheck', 5, 60)
+            return 200, {'ai': talk.works()}
         d = {}
         if method in ('POST', 'PUT'):
             if len(body) > 4_300_000:
@@ -416,7 +419,7 @@ def handle(method, path, body, ip='local'):
             return 200, {'photo': raw}
         m = re.fullmatch(r'/api/(?:jobs/([A-Za-z0-9_-]+)/)?ai', path)
         if m and method == 'POST':
-            limit(ip, 'ai', 20, 60)
+            limit(ip, 'ai', 40, 60)
             limit(ip, 'aiday', 300, 86400)
             job, role = None, 'owner'
             if m.group(1):

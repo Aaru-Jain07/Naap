@@ -4,6 +4,8 @@ Either way the answer is only a list of allowed steps with checked numbers. Area
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 
 from .bill import DOOR, SMALL, WIN
@@ -136,16 +138,45 @@ def prompt(rooms, image):
 
 
 def ask(parts, wait=24):
-    key = os.environ.get('GEMINI_API_KEY')
+    """Asks Gemini for JSON. A busy, retired or used-up model gives way to the lighter one."""
+    key = (os.environ.get('GEMINI_API_KEY') or '').strip()
     if not key:
         return None
-    body = {'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}
-    req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % os.environ.get('GEMINI_MODEL', 'gemini-flash-latest'),
-                                 json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key})
-    with urllib.request.urlopen(req, timeout=wait) as r:
-        out = json.loads(r.read())
-    data = json.loads(''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'] if not p.get('thought')))
-    return data if isinstance(data, dict) else {'steps': data}
+    body = json.dumps({'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}).encode()
+    end, last = time.time() + wait, None
+    for model in dict.fromkeys([os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest', 'gemini-flash-lite-latest']):
+        left = end - time.time()
+        if left < 3:
+            break
+        req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, body, {'Content-Type': 'application/json', 'x-goog-api-key': key})
+        try:
+            with urllib.request.urlopen(req, timeout=left) as r:
+                out = json.loads(r.read())
+            said = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'] if not p.get('thought'))
+            data = json.loads(re.sub(r'^\s*```(?:json)?|```\s*$', '', said))
+            return data if isinstance(data, dict) else {'steps': data, 'items': data}
+        except urllib.error.HTTPError as e:
+            last = e
+            print('naap gemini', model, e.code)
+            if e.code not in (404, 429, 500, 502, 503, 504):
+                raise
+        except (KeyError, IndexError, ValueError) as e:
+            last = e
+            print('naap gemini', model, type(e).__name__)
+    raise last or TimeoutError('gemini')
+
+
+def works():
+    """Does the key really work? -> 'yes', 'no key', or the reason in plain words."""
+    if not (os.environ.get('GEMINI_API_KEY') or '').strip():
+        return 'no key'
+    try:
+        ask([{'text': 'Return {"ok":true}'}, {'text': 'ok?'}], 20)
+        return 'yes'
+    except urllib.error.HTTPError as e:
+        return {400: 'the key is wrong', 401: 'the key is wrong', 403: 'the key is not allowed to use Gemini', 429: 'the free limit is used up for now'}.get(e.code, 'Gemini answered %d' % e.code)
+    except Exception as e:
+        return 'no answer: ' + type(e).__name__
 
 
 # ---------- the same without AI ----------
