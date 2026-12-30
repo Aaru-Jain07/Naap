@@ -25,6 +25,7 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 
 ![A sentence turned into a plan](docs/say.jpg)
 
+- **What should I get done?** (`web/js/advise.js`): a few taps (new, old or repaint; damp, cracks, leaks, broken tiles, sparks; who lives there) become a list of work in the order it must happen, each with a reason, its measured size and what to ask the contractor. Fixed rules, not AI, and no prices. One tap makes it the job's work list or sends it on WhatsApp with the page where he fills in his rate.
 - **Design from my photos**: the page asks for a floor plan, a corner photo of each room with its size, looks you like, and anything else in words. With `GEMINI_API_KEY`, Gemini reads the pictures; the room type and size you typed always win. Without it the photos never leave the phone: the browser reads only wall, floor and cloth colours, and the rooms come from your list.
 - With `GEMINI_API_KEY`, Gemini understands free speech and floor plan photos. Without it, fixed rules in `naap/talk.py` read common sentences in English, Hinglish, Hindi and Marathi.
 - Either way the answer is only a list of allowed steps. `tidy()` drops unknown rooms, things and sizes, and `web/js/talk.js` checks each step again. One tap undoes it all.

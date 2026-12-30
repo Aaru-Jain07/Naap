@@ -4,6 +4,7 @@ import { apply, langBar, speech, t } from './i18n.js';
 import { KINDS, boxes, check, lineArea, material, progress, quotes } from './measure.js';
 import { NAMES, bidTable, extrasHTML, formula, logHTML, roomLabel, shrink, states, stepsHTML, surfName, unit, whySize } from './shared.js';
 import { RoomView } from './views.js';
+import { advisor, quoteLink } from './advise.js';
 import { floorOf, PAINTS, SHADES as TINTS } from './wallart.js';
 import { INCHI, chat } from './inchi.js';
 import { fresh, tour } from './tour.js';
@@ -59,7 +60,7 @@ function stepRooms() {
   <div style="height:1.1rem"></div>${F(t('rname'), 'name', r.name, 'maxlength="40"')}<div class="dims" style="margin-top:.8rem">${F(t('L'), 'l', ftText(r.l))}${F(t('W'), 'w', ftText(r.w))}${F(t('H'), 'h', ftText(r.h))}</div><button class="btn small line" data-do="photo" style="margin-top:.7rem">${t('pmB')}</button>
   <div class="grp" id="gop"><h3>${t('opens')}</h3>${r.openings.map((o, i) => `<div class="op" data-op="${i}"><label class="f">${t('type')}<select name="otype"><option value="door" ${o.type === 'door' ? 'selected' : ''}>${t('door')}</option><option value="window" ${o.type !== 'door' ? 'selected' : ''}>${t('window')}</option></select></label><label class="f">${t('onwall')}<select name="owall">${W.map((n, k) => `<option value="${k}" ${o.wall === k ? 'selected' : ''}>${NAMES[k]}</option>`).join('')}</select></label>${F(t('W'), 'ow', ftText(o.w))}${F(t('H'), 'oh', ftText(o.h))}<button class="x" data-delop="${i}" aria-label="${t('del')}">×</button></div>`).join('')}
   <div class="acts"><button class="btn small line" data-do="door">${t('adddoor')}</button><button class="btn small line" data-do="window">${t('addwin')}</button></div></div>
-  <div class="grp" id="gwork"><h3>${t('workH')}</h3><div class="chips">${KINDS.slice(0, 8).map(k => `<button class="chip" data-work="${k}" aria-pressed="${!!r.work[k]}">${t(k)}</button>`).join('')}</div>${r.work.wall_tile ? F(t('tileH'), 'tileH', ftText(r.tileH || 7), 'style="max-width:9rem"') : ''}${r.work.waterproof ? F(t('proofH'), 'proofH', ftText(r.proofH || 1), 'style="max-width:9rem"') : ''}
+  <div class="grp" id="gwork"><h3>${t('workH')}</h3><button class="advb" data-do="advise"><b>${t('adH')}</b><small>${t('adBs')}</small></button><div class="chips">${KINDS.slice(0, 8).map(k => `<button class="chip" data-work="${k}" aria-pressed="${!!r.work[k]}">${t(k)}</button>`).join('')}</div>${r.work.wall_tile ? F(t('tileH'), 'tileH', ftText(r.tileH || 7), 'style="max-width:9rem"') : ''}${r.work.waterproof ? F(t('proofH'), 'proofH', ftText(r.proofH || 1), 'style="max-width:9rem"') : ''}
   ${['p', 't'].map(k => r.work[k === 'p' ? 'wall_paint' : 'wall_tile'] ? `<div class="onw"><span>${t(k === 'p' ? 'onP' : 'onT')}</span>${[0, 1, 2, 3].map(i => `<button class="chip" data-off="${k + i}" aria-pressed="${!r.off.includes(k + i)}">${NAMES[i]}</button>`).join('')}</div>` : '').join('')}
   ${r.work.wardrobe ? `${r.items.map((o, i) => `<div class="op" data-it="${i}" style="grid-template-columns:1.6fr 1fr 1fr 44px"><b style="padding-bottom:.6em">${t('wardrobe')} ${i + 1}</b>${F(t('W'), 'iw', ftText(o.w))}${F(t('H'), 'ih', ftText(o.h))}<button class="x" data-delit="${i}" aria-label="${t('del')}">×</button></div>`).join('')}<button class="btn small line" data-do="ward">${t('addward')}</button>` : ''}</div>
   <div class="grp" id="grule"><h3>${t('ruleH')}</h3><div class="chips">${['yes', 'no', 'unsaid'].map(k => `<button class="chip" data-rule="${k}" aria-pressed="${job.rule.deduct === k}">${t(k)}</button>`).join('')}</div></div>
@@ -72,7 +73,7 @@ const litresText = a => t('litres', { n: material(a, job.mat.coats, job.mat.cove
 function matOut() { const p = sumOf('wall_paint') + sumOf('ceiling_paint'), f = sumOf('floor_tile') + sumOf('wall_tile'); return { p: p ? litresText(p) : '', f: f ? boxText(f) : '' }; }
 function materials() { const p = sumOf('wall_paint') + sumOf('ceiling_paint'), f = sumOf('floor_tile') + sumOf('wall_tile'), m = job.mat, o = matOut(); return (p ? `<div class="dims" style="grid-template-columns:2.4fr 1fr">${F(t('cover'), 'm_cover', m.cover, 'inputmode="decimal"')}${F(t('coatsN'), 'm_coats', m.coats, 'inputmode="numeric"')}</div><p class="good" id="o_p" style="margin:.6rem 0 1rem">${o.p}</p>` : '') + (f ? `<div class="dims">${F(t('tileS'), 'm_size', m.tw + ' x ' + m.th)}${F(t('perbox'), 'm_per', m.per, 'inputmode="numeric"')}</div><p class="good" id="o_f" style="margin-top:.6rem">${o.f}</p>` : ''); }
 // one list, many prices: every contractor fills his rate against the same measured walls
-const askLink = () => `${location.origin}/work#t=${pack({ k: job.key, rule: job.rule, rooms: job.rooms.map(({ things, px, py, type, floor, col, ...r }) => r) })}`, picked = () => (job.bids || []).find(b => b.id === job.picked);
+const askLink = () => quoteLink(job), picked = () => (job.bids || []).find(b => b.id === job.picked);
 function bids() {
   const { K, B, low } = bidTable(job); if (!K.length) return ''; return `<div class="grp" id="gbids"><h3>${t('bdH')}</h3><p class="lead">${t('bdL')}</p><div class="acts" style="margin:0 0 .9rem"><button class="btn small tape" data-do="askwa">${t('bdAsk')}</button><button class="btn small line" data-do="askcopy">${t('copylink')}</button><a class="link" href="${esc(askLink())}" target="_blank" rel="noopener">${t('tryhis')}</a></div>
   ${B.length ? `<div class="bidw"><table class="bid"><thead><tr><th></th>${B.map(b => `<th>${esc(b.name)}<button class="x" data-delbid="${b.id}" aria-label="${t('del')}">×</button></th>`).join('')}</tr></thead><tbody>${K.map(x => { const R = B.map(b => b.rates[x.k] || 0), m = Math.min(...R.filter(Boolean)); return `<tr><th>${t(x.k)}<small>${area(x.a)} ${unit(x.k)}</small></th>${R.map(r => `<td class="${r && r === m && Math.max(...R) > m ? 'lo' : ''}">${r ? '₹' + r : '–'}</td>`).join('')}</tr>`; }).join('')}<tr class="sum"><th>${t('mqTot')}</th>${B.map(b => `<td class="${b.sum === low ? 'lo' : ''}">${money(b.sum)}${b.gaps.length ? `<small class="bad">${t('bdGap', { n: b.gaps.length })}</small>` : ''}</td>`).join('')}</tr><tr><th>${t('bdOut')}</th>${B.map(b => { const o = ['putty', 'primer', 'coat2', 'material'].filter(k => !b.has?.[k]); return `<td><small class="${o.length ? 'bad' : ''}">${o.map(k => t({ material: 'materialW' }[k] || k)).join(', ') || t('bdNil')}</small></td>`; }).join('')}</tr><tr><th></th>${B.map(b => `<td><button class="btn small ${b.id === job.picked ? '' : 'line'}" data-bid="${b.id}" aria-pressed="${b.id === job.picked}">${t(b.id === job.picked ? 'bdYes' : 'bdPick')}</button></td>`).join('')}</tr></tbody></table></div>` : ''}</div>`; }
@@ -141,6 +142,7 @@ function draw(top) {
   P.innerHTML = `<div class="tapebar" style="--n:${s}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= s ? 'on' : ''}" data-step="${i}" ${i === s ? 'aria-current="step"' : ''}>${t('k5').split('|')[i - 1]}</button>`).join('')}</div>` + `<div id="left">${bar(left())}</div>` + [stepRooms, stepQuotes, stepWork, stepBill, stepAgree][s - 1]();
   P.scrollTop = top ? 0 : sc;
 }
+const advice = () => advisor($('#dlg'), job, { keep: () => save(false), done: n => { save(); setStep(1); toast(t('adDone')); requestAnimationFrame(() => $('#gwork')?.scrollIntoView({ block: 'center' })); } });
 const setStep = n => { job.step = n; sel = null; V?.measure(null); save(false); draw(true); if (innerWidth < 901) scrollTo({ top: 0, behavior: 'smooth' }); greet(); };
 
 P.addEventListener('input', e => {
@@ -189,6 +191,7 @@ P.addEventListener('click', async e => {
     case 'ward': r.items.push({ id: uid(), w: 6, h: 7 }); adopt(job); save(); return draw();
     case 'addquo': job.quotes.push({ id: uid(), name: '', basis: 'measured', rate: 0, has: { putty: true, primer: true, coat2: true, material: true } }); save(); return draw();
     case 'photo': return photoRoom($('#dlg'), o => { const r = room(); for (const k of ['l', 'w', 'h']) if (o[k]) r[k] = o[k]; save(); draw(); V?.measure(null); requestAnimationFrame(() => V?.measure(0)); toast(t('filled')); });
+    case 'advise': return advice();
     case 'say': return say($('#say').value);
     case 'mic': return mic(b);
     case 'addline': job.bill.lines.push({ id: uid(), kind: 'wall_paint', label: '', qty: 0, rate: 0, amount: 0 }); save(); return draw();
@@ -279,5 +282,5 @@ const greet = () => { if (qs.get('from') === 'start' && fresh('left')) { setTime
 langBar($('#lang'), () => { draw(); modes(); });
 reply(); draw(true); quoteIn(); modes(); addEventListener('hashchange', () => { reply(); quoteIn(); draw(); });
 N = bell('owner', live, pull); draw(); poll = setInterval(pull, 4000); document.addEventListener('visibilitychange', pull); addEventListener('online', pull); pull(); if (job.step === 1) V.measure(0);
-if (qs.get('demo')) setTimeout(demo, 700); else greet();
+if (qs.get('demo')) setTimeout(demo, 700); else if (qs.has('advice')) advice(); else greet();
 nav('/');

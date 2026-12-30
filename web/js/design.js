@@ -10,6 +10,7 @@ import { COLOURS, GROUPS, THINGS } from './things.js';
 import { HOMEKEYS, TYPES, WALL_A, adopt, along, away, dock, fitted, freeSpot, furnish, make, mirror, moveTo, newRoom, onWall, overlap, problems, ready, spot, inside } from './plan.js';
 import { FLOORS, House3D } from './house3d.js';
 import { fresh, tour } from './tour.js';
+import { advisor } from './advise.js';
 import { brief } from './brief.js';
 import { carry } from './talk.js';
 $('#logo').insertAdjacentHTML('afterbegin', LOGO); apply();
@@ -67,7 +68,7 @@ function roomPanel(r) {
   <h3 id="w4">${t('dzWalls')}</h3><div class="walls4">${[0, 1, 2, 3].map(i => { const O = place(r, i), d = O.filter(o => o.type === 'door').length, w = O.length - d, n = onThis(r, i).length; return `<button data-wall="${i}" style="--c:${r.col[i] || (tiled(r, i) ? '#dfe2dc' : painted(r, i) ? '#e9e1cf' : '#b9b09a')}"><b>${t('wallN', { x: NAMES[i] })}, ${ftText(wallLen(r, i))}</b><small>${[d ? `${d} ${t('door')}` : '', w ? `${w} ${t('window')}` : '', tiled(r, i) ? t('dzTiles') : '', painted(r, i) ? t('dzPaint') : '', n ? t('dzN', { n }) : ''].filter(Boolean).join(', ') || t('dzBare')}</small></button>`; }).join('')}</div>
   <h3>${t('dzFloor')}</h3><div class="floors">${Object.entries(FLOORS).map(([k, [n, , c]]) => `<button data-floor="${k}" aria-pressed="${r.floor === k}"><i style="background-image:url(/tex/${n}.webp);background-color:${c}"></i>${t('fl_' + k)}</button>`).join('')}</div><p class="f" style="margin:.7rem 0 .4rem">${t('dzColour')}</p>${sw(TINTS.f, r.tint?.f, 'tf', t('dzNoCol'))}
   <h3>${t('shC')}</h3>${sw(TINTS.c, r.tint?.c, 'tc2', t('dzNoCol'))}
-  <h3>${t('workH')}</h3><div class="chips">${['floor_tile', 'ceiling_paint', 'false_ceiling', 'skirting', 'waterproof', 'wardrobe'].map(k => chip(`data-work="${k}"`, r.work[k], t(k))).join('')}</div>
+  <h3>${t('workH')}</h3><button class="advb" data-do="advise"><b>${t('adH')}</b><small>${t('adBs')}</small></button><div class="chips">${['floor_tile', 'ceiling_paint', 'false_ceiling', 'skirting', 'waterproof', 'wardrobe'].map(k => chip(`data-work="${k}"`, r.work[k], t(k))).join('')}</div>
   ${r.things.length ? `<h3>${t('dzInside', { n: r.things.length })}</h3><div class="list1">${r.things.map(x => `<button class="chip" data-th="${x.id}">${nm(x.k)}</button>`).join('')}</div>` : ''}${checks(r)}<h3>${t('totalsH')}</h3><dl class="tot">${totals()}</dl>
   <div class="acts" style="margin-top:1.3rem"><button class="btn small line" data-do="copyroom">${t('dzCopyR')}</button>${r.things.length ? `<button class="btn small line" data-do="empty">${t('dzEmpty')}</button>` : ''}<button class="btn small line del" data-do="delroom">${t('dzDelR')}</button></div>`;
 }
@@ -118,6 +119,7 @@ I.addEventListener('click', e => {
   switch (d.do) {
     case 'up': return pick({ room: r.id }); case 'homes': return homes(); case 'addroom': return addRoom();
     case 'door': case 'window': { const i = sel.wall, L = wallLen(r, i), w = Math.min(d.do === 'door' ? 3 : 4, L - .4), h = Math.min(d.do === 'door' ? 7 : 4, r.h - .3); pin(r, i); const P = place(r, i); let s = null; for (let q = .3; q <= L - w - .1; q += .25) if (!P.some(o => q < o.x + o.w + .2 && o.x < q + w + .2)) { if (s === null || Math.abs(q + w / 2 - L / 2) < Math.abs(s + w / 2 - L / 2)) s = q; } if (s === null) return toast(t('dzNoRoom')); r.openings.push({ id: uid(), wall: i, type: d.do, w, h, x: s }); mirror(job.rooms); return done(); }
+    case 'advise': return advisor($('#dlg'), job, { keep: () => keep(), done: n => { done(); toast(t('adDone')); } });
     case 'allwalls': { const c = r.col[sel.wall], p = painted(r, sel.wall), q = tiled(r, sel.wall); for (let i = 0; i < 4; i++) { finish(r, i, 'p', p); finish(r, i, 't', q); r.col[i] = c; } r.off = [...new Set(r.off)]; return done(); }
     case 'fill': { furnish(r); sel = {}; if (r.things.some(q => q.m && THINGS[q.k].fit) && ['kitchen', 'bedroom', 'kids', 'study'].includes(r.type)) r.work.wardrobe = true; done(); return hint(t('dzFilled')); }
     case 'empty': r.things = []; return done(); case 'photo': return photo(r);
