@@ -100,8 +100,13 @@ export function mirror(rooms) {
     for (const q of rooms) { if (q === r) continue; const j = (i + 2) % 4, A = [a[0] - q.px, a[1] - q.py], B = [b[0] - q.px, b[1] - q.py]; if (Math.abs(away(q, j, ...A)) > .6) continue; const s0 = Math.min(along(q, j, ...A), along(q, j, ...B)), s1 = s0 + o.w, L = wallLen(q, j); if (s0 < -.1 || s1 > L + .1) continue; if (place(q, j).some(e => e.x < s1 - .2 && s0 < e.x + e.w - .2)) continue; const n = { id: uid(), wall: j, x: Math.max(0, s0), type: 'door', w: o.w, h: Math.min(o.h, q.h) }; q.openings.push(n); made.push([q, n]); } } return made;
 }
 export const HOMEKEYS = Object.keys(HOMES);
-export function ready(k, name) {
-  const seen = {}, L = HOMES[k].map(([type, px, py, l, w, D, N]) => { seen[type] = (seen[type] || 0) + 1; const small = type === 'bath' || type === 'pooja'; return newRoom(type, name(type) + (seen[type] > 1 ? ' ' + seen[type] : ''), { px, py, l, w, openings: [...D.map(([wall, x]) => ({ id: uid(), wall, x, type: 'door', w: small ? 2.5 : 3, h: 7 })), ...N.map(([wall, x, ow]) => ({ id: uid(), wall, x, type: 'window', w: ow, h: ow < 2 ? 1.5 : 4 }))] }); });
+/** The rooms such a home usually has: [[type, length, width], ...] */
+export const roomsOf = k => HOMES[k].map(([type, , , l, w]) => [type, l, w]);
+/** How much bigger or smaller the ready home must be to fill this many square feet. */
+export const stretch = (k, area) => area > 0 ? Math.max(.75, Math.min(1.5, Math.sqrt(area / roomsOf(k).reduce((a, r) => a + r[1] * r[2], 0)))) : 1;
+export function ready(k, name, { area = 0, only = null } = {}) {
+  const z = stretch(k, area), q = v => Math.round(v * z * 4) / 4;
+  const seen = {}, L = HOMES[k].map(([type, x0, y0, l0, w0, D, N]) => { const px = q(x0), py = q(y0), l = q(x0 + l0) - px, w = q(y0 + w0) - py; seen[type] = (seen[type] || 0) + 1; const small = type === 'bath' || type === 'pooja'; return newRoom(type, name(type) + (seen[type] > 1 ? ' ' + seen[type] : ''), { px, py, l, w, openings: [...D.map(([wall, x]) => ({ id: uid(), wall, x: q(x), type: 'door', w: small ? 2.5 : 3, h: 7 })), ...N.map(([wall, x, ow]) => ({ id: uid(), wall, x: Math.min(q(x), (wall % 2 ? w : l) - ow - .2), type: 'window', w: ow, h: ow < 2 ? 1.5 : 4 }))] }); }).filter((r, i) => !only || only.includes(i));
   mirror(L); for (const r of L) { furnish(r); if (k === 'rk1' && r.type === 'hall') { r.things = r.things.filter(t => !['armchair', 'rug', 'ctable', 'painting', 'shoerack'].includes(t.k)); const t = spot(r, 'bed1', 1, .7); if (!t.tight) r.things.push(t); } fitted(r); } return L.sort((a, b) => (b.type === 'hall') - (a.type === 'hall'));
 }
 // ---- a list of rooms from words or a photo becomes a plan: rooms touch, every room has a door, windows look outside

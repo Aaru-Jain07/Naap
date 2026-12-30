@@ -43,6 +43,8 @@ def tidy(steps, rooms):
         o.update(looks(r))
         if r.get('photo') is True:
             o['photo'] = True
+        if isinstance(r.get('walls'), list) and len(r['walls']) == 4:
+            o['walls'] = [c.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c or '')) else '' for c in r['walls']]
         o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else ''}
                      for x in (r.get('seen') or [])[:16] if isinstance(x, dict) and x.get('k') in THINGS]
         if not o['seen']:
@@ -347,6 +349,8 @@ def fit(steps, wish, style):
             r['photo'] = True
             if w.get('seen'):
                 r['seen'] = w['seen']
+            if w.get('walls'):
+                r['walls'] = w['walls']
             if w.get('seen') or (r.get('things') and r['type'] not in ('kitchen', 'bath', 'toilet')):
                 r['furnish'] = False
     for r in new['rooms']:
@@ -359,7 +363,7 @@ def fit(steps, wish, style):
 
 def from_photos(d, rooms):
     text, wish, st = str(d.get('text') or '')[:1500], declared(d), d.get('style') if isinstance(d.get('style'), dict) else {}
-    pics, said = (d.get('photos') or [])[:12], ['The person says: ' + text]
+    pics, said = (d.get('photos') or [])[:16], ['The person says: ' + text]
     for i, w in enumerate(wish):
         said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:16] if isinstance(x, dict)) if w.get('seen') else ''))
     steps, by = None, 'rules'

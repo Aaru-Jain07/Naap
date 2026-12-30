@@ -163,13 +163,18 @@ Third-party parts are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 **Team Mariners:** Aaradhya Jain, Aaditya Kore, Vivan Chheda, Vivaan Bhimani
 
-## Room size from one photo
+## Room size from photos
 
-Stand in a corner, phone upright at eye level, far corner, floor and ceiling in view. A depth model (Depth Anything V2 Small) runs inside the browser and gives the room's shape; the height the phone was held at gives the scale; a plain box room is then fitted to the edges (`web/js/size-core.js`, tested by `tests/size.mjs`).
+The brief asks how big the house is, then which part to design, then for one photo from each corner of a room (one photo also works).
 
-- Tested on 12 computer-made room photos with known sizes: 6 were clear enough to answer, mostly within 10%, worst 16%. The other 6 hid the floor or the corner and were refused. It has not been measured on real homes yet.
-- Photos sent through WhatsApp lose their lens data, so the answer is rougher and the screen says so.
-- A typed size always wins, and the bill should use a tape.
+1. Depth Anything V2 Small runs inside the browser and gives the shape of what each photo sees. YOLOX finds the furniture, so a bed top is not taken for the floor.
+2. `web/js/size-core.js` turns each photo into unscaled distances, then looks for the one room that explains all of them: phone height near 5 ft, ceiling near 10 ft, walls that agree from every corner.
+3. A box with that size and up to four cameras is fitted to the wall, floor and ceiling lines together. If a photo has lost its lens data (WhatsApp removes it), the lens is solved for too.
+4. Furniture is placed where it stands: each photo's camera is known by then, so the same sofa seen from three corners is one sofa. Every wall keeps its own colour.
+
+A side typed from a tape is never changed, and helps to correct the others.
+
+**How close it is.** 32 computer-made photos of 8 furnished rooms, one with a bunk bed and one with a cupboard beside the camera: with four photos, 12 of 16 sides were within 1 ft and the worst was 2 ft off. With one photo the typical error is about 9%, and some are far worse. It has not been measured on real homes yet, so bills should use a tape. `tests/size.mjs` tests the maths.
 
 ## How the 3D rooms are made to look real
 

@@ -1,9 +1,12 @@
 // Runs the depth model away from the page, so the page stays smooth. Depth Anything V2 Small, indoor, metric (Apache 2.0), packed to 27 MB.
 import * as O from '../vendor/eye/ort.wasm.min.mjs';
-import { lens, roomSize } from './size-core.js';
-let ses; O.env.wasm.numThreads = 1; O.env.wasm.wasmPaths = new URL('../vendor/eye/', import.meta.url).href;
-onmessage = async e => { const { id, px, W, H, f35, eye } = e.data; try {
+import { lens, shot, solve } from './size-core.js';
+let ses; const kept = new Map(); O.env.wasm.numThreads = 1; O.env.wasm.wasmPaths = new URL('../vendor/eye/', import.meta.url).href;
+const middle = (L, lift = 1) => { if (L.length < 60) return ''; const m = [0, 1, 2].map(c => { const a = L.map(q => q[c]).sort((x, y) => x - y); return a[Math.floor(a.length * .6)]; }), hi = Math.max(...m), k = !lift ? 1 : Math.min(1.3, Math.max(1, (1 - Math.min(...m) / hi < .25 ? 232 : 205) / hi)); return '#' + m.map(v => Math.round(Math.min(255, v * k)).toString(16).padStart(2, '0')).join(''); };
+async function look({ key, px, W, H, f35, boxes }) {
   ses ||= await O.InferenceSession.create(new URL('../vendor/eye/depth-room.onnx', import.meta.url).href, { executionProviders: ['wasm'] });
   const n = W * H, T = new Float32Array(n * 3), M = [.485, .456, .406], S = [.229, .224, .225]; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) T[i + c * n] = (px[i * 4 + c] / 255 - M[c]) / S[c];
-  const o = await ses.run({ [ses.inputNames[0]]: new O.Tensor('float32', T, [1, 3, H, W]) }), d = o[ses.outputNames[0]]; const h = d.dims.at(-2), w = d.dims.at(-1); postMessage({ id, r: roomSize(d.data, w, h, lens(w, h, f35), eye) });
-} catch (x) { postMessage({ id, err: String(x?.message || x) }); } };
+  const o = await ses.run({ [ses.inputNames[0]]: new O.Tensor('float32', T, [1, 3, H, W]) }), d = o[ses.outputNames[0]], h = d.dims.at(-2), w = d.dims.at(-1), f = lens(w, h, f35), s = shot(d.data, w, h, f, boxes.filter(b => /bed|couch|table|bench|chair/.test(b.n))); kept.set(key, s); if (!s.ok) return { ok: false, why: s.why };
+  const col = [[], [], []], inside = (x, y) => boxes.some(b => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h); s.fit.at.forEach((i, k) => { const q = s.fit.Lb[k]; if ((q > 2 || q === 1) && k % 3 === 0) { const y = i / w | 0, x = i % w; if (inside(x / w, y / h)) return; const j = (Math.min(H - 1, y) * W + Math.min(W - 1, x)) * 4; col[q === 1 ? 2 : q - 3].push([px[j], px[j + 1], px[j + 2]]); } }); return { ok: true, W: w, H: h, f, walls: col.slice(0, 2).map(middle), ground: middle(col[2], 0) }; // the paint on the wall to the left and to the right
+}
+let line = Promise.resolve(); onmessage = e => { const m = e.data; line = line.then(async () => { try { postMessage({ id: m.id, r: m.op === 'solve' ? solve(m.keys.map(k => k ? kept.get(k) : null), m.eye, m.know, m.free) : m.op === 'drop' ? kept.delete(m.key) : await look(m) }); } catch (x) { postMessage({ id: m.id, err: String(x?.message || x) }); } }); };
