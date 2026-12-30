@@ -7,8 +7,8 @@ export class RoomView {
   constructor(box, opt = {}) { this.box = box; this.opt = opt; this.mode = opt.mode || 'sheet'; this.P = {}; this.hole = 0; this.holeGoal = 0; this.colour = '#86a99a'; this.sheet = E('div', 'sheet'); this.in = E('div', 'inside'); box.append(this.sheet, this.in); this.show(this.mode); new ResizeObserver(() => { this.fit(); this.paint(); this.size?.(); }).observe(box); ready().then(a => { this.A = a; this.paint(); this.tex?.(); }); }
   show(m) { this.mode = m; this.sheet.hidden = m !== 'sheet'; this.in.hidden = m !== 'inside'; if (m === 'inside') this.enter(); else this.fit(); this.paint(); }
   set(room, states = {}, o = {}) {
-    const fresh = this.room?.id !== room.id, key = JSON.stringify([room.id, room.l, room.w, room.h, room.openings, room.work, room.tileH, room.items]); this.room = room; this.states = states; this.label = o.label; if (o.colour) this.colour = o.colour;
-    if (fresh) this.P = {}; for (const k of ['p0', 'p1', 'p2', 'p3', 't0', 't1', 't2', 't3', 'c', 'f']) { const g = good(states[k]) ? 1 : 0; const p = this.P[k] ||= { v: fresh || quiet ? g : 0, g }; p.g = g; if (fresh || quiet) p.v = g; }
+    const fresh = this.room?.id !== room.id, key = JSON.stringify([room.id, room.l, room.w, room.h, room.openings, room.work, room.tileH, room.items]); this.room = room; this.states = states; this.label = o.label; const roll = o.all && o.colour !== this.colour; if (o.colour) this.colour = o.colour;
+    if (fresh) this.P = {}; for (const k of ['p0', 'p1', 'p2', 'p3', 't0', 't1', 't2', 't3', 'c', 'f']) { const g = good(states[k]) || (o.all && k[0] === 'p' && states[k] !== 'fix') ? 1 : 0; const p = this.P[k] ||= { v: fresh || quiet ? g : 0, g }; p.g = g; if (roll && k[0] === 'p' && !quiet) p.v = 0; if (fresh || quiet) p.v = g; }
     if (key !== this.key) { this.key = key; this.layout(); } this.captions(); this.paint(); this.run();
   }
   jump() { for (const k in this.P) this.P[k].v = this.P[k].g; this.hole = this.holeGoal; this.paint(); }

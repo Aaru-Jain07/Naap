@@ -40,7 +40,7 @@ async function pull() { if (!job.token || document.hidden || busy) return; if (j
 function view() {
   chk = check(job); if (!V) return; const r = room();
   V.holesOn(job.step === 4 && chk.lines.some(l => l.why && /openings/.test(l.why.why)) ? 1 : 0);
-  V.set(r, states(chk, r.id), { label: roomLabel(chk, r.id, sel), colour: job.colour });
+  V.set(r, states(chk, r.id), { label: roomLabel(chk, r.id, sel), colour: job.colour, all: !!job.preview });
 }
 const chips = () => job.rooms.length > 1 || job.step === 1 ? `<div class="chips">${job.rooms.map((r, i) => `<button class="chip" data-room="${i}" aria-pressed="${i === ri}">${esc(r.name)}</button>`).join('')}${job.step === 1 ? `<button class="chip" data-do="addroom">+ ${t('addroom')}</button>` : ''}</div>` : '';
 const foot = (n, label) => `<div class="foot">${n > 1 ? `<button class="btn line" data-step="${n - 1}">${t('back')}</button>` : ''}${n < 5 ? `<button class="btn tape" data-step="${n + 1}">${label || t('next')}</button>` : `<a class="btn tape" href="/slip?j=${job.key}" target="_blank">${t('slipB')}</a>`}</div>`;
@@ -237,9 +237,9 @@ $('#jobs').onclick = () => {
     if (b.dataset.open) go(all[b.dataset.open]); else if ('close' in b.dataset) D.close(); else if (b.dataset.rm) { if (b.dataset.sure) { const [x] = all.splice(+b.dataset.rm, 1); mem.set('jobs', all); if (x === job) { job = all[0] || newJob(); ri = 0; draw(true); } $('#jobs').click(); } else { b.dataset.sure = 1; b.textContent = t('del'); b.style.width = 'auto'; b.style.fontSize = '1rem'; b.classList.add('bad'); } } };
   if (!D.open) D.showModal();
 };
-function modes() { $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); $('#shades').innerHTML = PAINTS.map(c => `<button data-c="${c}" style="background:${c}" aria-pressed="${job.colour === c}" aria-label="${t('shade')} ${c}"></button>`).join(''); $('#ask').innerHTML = INCHI + `<span>${t('inchi')}</span>`; $('#ask').setAttribute('aria-label', t('inchi')); }
+function modes() { $('#modes').innerHTML = ['sheet', 'inside'].map(m => `<button data-m="${m}" aria-pressed="${V.mode === m}">${t(m)}</button>`).join(''); $('#shades').innerHTML = `<span>${t('shade')}</span>` + PAINTS.map(c => `<button data-c="${c}" style="background:${c}" aria-pressed="${!!job.preview && job.colour === c}" aria-label="${t('shade')} ${c}"></button>`).join(''); $('#ask').innerHTML = INCHI + `<span>${t('inchi')}</span>`; $('#ask').setAttribute('aria-label', t('inchi')); }
 $('#modes').onclick = e => { const m = e.target.dataset?.m; if (!m) return; V.show(m); modes(); };
-$('#shades').onclick = e => { const c = e.target.dataset?.c; if (!c) return; job.colour = c; save(false); view(); modes(); };
+$('#shades').onclick = e => { const c = e.target.dataset?.c; if (!c) return; job.preview = !(job.preview && job.colour === c); job.colour = c; save(false); view(); modes(); };
 V = new RoomView($('#box'), { pick: k => { const r = room(), ids = chk.surfaces.filter(s => s.room === r.id), s = k[0] === 'w' ? ids.find(s => s.wall === +k[1]) : ids.find(s => (k === 'c' ? ':c' : ':f') === s.id.slice(-2)); if (!s) return; sel = s.id; V.measure(null); if (s.wall !== null) requestAnimationFrame(() => V.measure(s.wall)); view(); $('#s-' + CSS.escape(s.id.replace(':', '-')))?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); window.naapV = V;
 $('#ask').onclick = () => chat($('#chat'), () => ({ job, chk: check(job), quotes: quotes(job), p: progress(job), litres: litresText, boxes: boxText }));
 // a short guide for each step, one for a first visit, and one that walks a whole job
