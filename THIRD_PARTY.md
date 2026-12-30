@@ -9,3 +9,5 @@
 | Tesseract.js, loaded only when a photo is read without a Gemini key | Apache 2.0 |
 
 - **three-gpu-pathtracer 0.0.28** and **three-mesh-bvh 0.10.1** (Garrett Johnson, MIT), bundled in `web/vendor/pathtracer.js`; licence in `web/vendor/LICENSE-pathtracer.txt`. Used for the real photo.
+- **YOLOX-Tiny** (Megvii, Apache 2.0), weights stored as 8-bit numbers in `web/vendor/eye/yolox-tiny.onnx`: finds furniture in a photo, inside the browser.
+- **ONNX Runtime Web** (Microsoft, MIT) in `web/vendor/eye/`: runs that model.

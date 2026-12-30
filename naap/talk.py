@@ -41,6 +41,12 @@ def tidy(steps, rooms):
             o['near'] = r['near']
         o['things'] = [k for k in (r.get('things') or []) if k in THINGS][:20]
         o.update(looks(r))
+        if r.get('photo') is True:
+            o['photo'] = True
+        o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else ''}
+                     for x in (r.get('seen') or [])[:16] if isinstance(x, dict) and x.get('k') in THINGS]
+        if not o['seen']:
+            del o['seen']
         return o
 
     def looks(r):
@@ -298,7 +304,7 @@ def rules(text, rooms, here=None):
 
 
 PIC = ('The person sent several labelled photos so that you can design their house. Look at every one.\n'
-       'PLAN photo: a floor plan, read as said above. ROOM photo: their real room. Its type is given in the label; count the doors and windows you can see, list in "things" only fittings you can see or clearly need, '
+       'PLAN photo: a floor plan, read as said above. ROOM photo: their real room. Its type is given in the label; count the doors and windows you can see, list in "things" every other thing you can see and nothing you cannot see, '
        'and give "color" (the main wall paint), "floor" and, only when the label gives no size, a careful guess of l and w from the door (a door is 7 feet high). LOOK photo: a style they like, not a room of theirs. '
        'Use it for "accent" (one feature wall) and "cloth" (sofa, bed and curtain colour) in hall and bedrooms, and for things of that style.\n'
        'Every room in a "new" step may also carry "color","accent","cloth" as "#rrggbb" and "floor". For the present house use {"op":"look","room","color","accent","cloth","floor"}.\n'
@@ -332,9 +338,15 @@ def fit(steps, wish, style):
         if w.get('l') and w.get('w'):
             if (r.get('l'), r.get('w')) != (w['l'], w['w']) and (r.get('l'), r.get('w')) != (w['w'], w['l']):
                 r['l'], r['w'] = w['l'], w['w']
-        for k in ('color', 'floor'):
-            if w.get(k) and not r.get(k):
+        for k in ('color', 'floor', 'x', 'y'):
+            if w.get(k) is not None and w.get(k) != '' and r.get(k) in (None, ''):
                 r[k] = w[k]
+        if w.get('photo'):          # a photo shows what this room has: the usual furniture stays out
+            r['photo'] = True
+            if w.get('seen'):
+                r['seen'] = w['seen']
+            if w.get('seen') or (r.get('things') and r['type'] not in ('kitchen', 'bath', 'toilet')):
+                r['furnish'] = False
     for r in new['rooms']:
         if r['type'] in ('hall', 'bedroom', 'kids', 'dining'):
             for k in ('accent', 'cloth'):
@@ -347,7 +359,7 @@ def from_photos(d, rooms):
     text, wish, st = str(d.get('text') or '')[:1500], declared(d), d.get('style') if isinstance(d.get('style'), dict) else {}
     pics, said = (d.get('photos') or [])[:12], ['The person says: ' + text]
     for i, w in enumerate(wish):
-        said.append('ROOM %d is a %s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else ''))
+        said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:16] if isinstance(x, dict)) if w.get('seen') else ''))
     steps, by = None, 'rules'
     if pics and os.environ.get('GEMINI_API_KEY'):
         parts = [{'text': '\n'.join(said)}]
