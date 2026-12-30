@@ -3,9 +3,9 @@ home|Home
 features|Kya kya hai
 how|Kaise chalta hai
 faq|Sawaal
-h1|Jab tak dono naap par raazi na hon, paise mat do.
-sub|Painter aur tile wale square foot se paise lete hain. Naap har deewar naapta hai, bill check karta hai, aur thekedaar usse maan sakta hai ya sahi kar sakta hai.
-cta|Mera bill check karo
+h1|Jaano kya kaam chahiye. Paise se pehle tay karo.
+sub|Naap ko apna ghar photo ya shabdon mein dikhao. Woh har room 3D mein banata hai, batata hai kya kaam chahiye, aur naapta hai. Contractor apna rate bhejta hai, aur dono ek naap par raazi hote ho.
+cta|Mere ghar se shuru karo
 sample|Sample dekho
 b1h|Painter bolta hai 520 sq ft.
 b1p|Yeh hall 14 by 12 feet ka hai, 10 feet ooncha. Naap har deewar par tape chalata hai.

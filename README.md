@@ -1,8 +1,22 @@
 # Naap
 
-**Don't pay until you both agree on the naap.**
+**Know what to get done. Agree it before you pay.**
 
-Painters, tilers and carpenters charge by the square foot. Naap measures the rooms, compares quotes, follows the work, checks the bill, and lets the contractor agree or give his own size before the final payment.
+![A hall in the designer, morning light](docs/walk.jpg)
+
+## The problem
+
+People start painting, tiling and repair work without knowing what their house needs, how much of it there is, or what was agreed. The contractor works on trust, his size and the owner's size never match, and both fight over the last bill.
+
+## What Naap does
+
+Naap is an AI planner for home work that both sides share.
+
+1. **Show your house** in photos or plain words. Naap builds every room in 3D and measures it.
+2. **Know what it needs.** Show the damp patch or say what is wrong. Naap lists the work in the right order, with what to ask.
+3. **The contractor replies.** He speaks or types his price, says what he will not do, and when he can start. The owner accepts, asks for a change, or says no.
+4. **Both talk** in one thread, each in their own language.
+5. **Work, bill and payment** are checked against the sizes and rates both of them accepted.
 
 ![The hall on the landing page](docs/landing.jpg)
 
@@ -18,6 +32,24 @@ Painters, tilers and carpenters charge by the square foot. Naap measures the roo
 | Questions first | The bill | Contractor's dashboard |
 |---|---|---|
 | ![One question at a time](docs/start.jpg) | ![Ask, with the reason](docs/answer.jpg) | ![Money due and what needs him](docs/work.jpg) |
+
+## Where AI works, and where it must not
+
+| AI does this | Without a key |
+|---|---|
+| Builds a house from speech, a floor plan and room photos | Fixed rules read common sentences; colours are read in the browser |
+| Finds damp, cracks, leaks, broken tiles and wiring trouble in a photo or a sentence | Common words in the sentence only |
+| Turns "paint chaubis, chhat atharah, 6 din" into a price form | Fixed rules, Hinglish, Hindi and English |
+| Translates the conversation for each side | Off |
+| Suggests three replies from the facts of the job | Ready replies |
+| Checks a photo of finished work for visible faults | Off |
+| Answers questions as Inchi; reads a photo of the bill | Fixed answers; on-device text reading |
+
+AI never sets a size, a rate or an amount. Those come from the measuring rules in `naap/measure.py`. A number in an AI reply that is not already in the job is refused (`honest()` in `naap/ai.py`), and a translation that changes a number is thrown away.
+
+## The 3D
+
+`web/js/real.js`: sun that comes through the real window holes and throws the shadow of the grill, contact shadows in corners, roughness and bump on walls and floors, a mirrored floor, dust in the beam, bloom and film tone. Morning, midday, evening and night. It steps down by itself on slow devices. The camera button makes a **real photo**: `web/js/trace.js` follows light paths off every surface on the visitor's own graphics chip, using [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT).
 
 ## Say your house, and it is drawn
 
@@ -110,9 +142,11 @@ Import the repo in Vercel. No build settings are needed. Optional keys, on the s
 
 | Works now | Not yet |
 |---|---|
-| Area and money rules, 41 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
+| Area and money rules, 47 automated tests, plus checks of every ready home and all words (`npm test`) | Tried by a real homeowner or contractor |
 | Live link between two browsers | Slanted walls |
-| A house from words with fixed rules, 12 test sentences in three languages | The Gemini path with a real key: tested only with stand-in answers |
+| A house from words with fixed rules, 12 test sentences in three languages | Every Gemini feature with a real key: tested only with stand-in answers |
+| Price, change request, new price, acceptance and chat between two browsers | The deal tried by a real contractor |
+| Sun, shadows, reflections and four times of day | The real photo has only been run on a slow software renderer, not timed on phones |
 | Notifications to the other side, tested in Chrome with the push delivered by the test | Delivery through Google's push service to real phones. iPhone Safari only shows updates while Naap is open |
 | Links that carry the job when there is no storage | Photo reading tested on real paper bills |
 | Screens in eight languages | Every language checked by a native speaker |
@@ -123,7 +157,7 @@ The sample home and bill are made up. Payments open your own UPI app; Naap never
 
 ## How AI was used
 
-We used Claude (Anthropic) to write much of the code and the words. The room pictures are our own Blender renders, not AI images. In the app, AI turns speech and floor plan photos into rooms, and reads photos of bills. The person sees and can undo every step. It never decides an area or an amount.
+We used Claude (Anthropic) to write much of the code and the words. The room pictures are our own Blender renders, not AI images. In the app, AI does the jobs listed in the table above. The person sees and can undo every step. It never decides an area or an amount.
 
 Third-party parts are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 

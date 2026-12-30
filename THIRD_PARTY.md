@@ -7,3 +7,5 @@
 | People in the landing picture: Microsoft Rocketbox avatars | MIT |
 | Blender, used to render the pictures | GPL (the pictures are our own) |
 | Tesseract.js, loaded only when a photo is read without a Gemini key | Apache 2.0 |
+
+- **three-gpu-pathtracer 0.0.28** and **three-mesh-bvh 0.10.1** (Garrett Johnson, MIT), bundled in `web/vendor/pathtracer.js`; licence in `web/vendor/LICENSE-pathtracer.txt`. Used for the real photo.
