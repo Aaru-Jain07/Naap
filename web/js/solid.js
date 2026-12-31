@@ -48,7 +48,7 @@ function merge(L) { let n = 0; for (const g of L) n += g.attributes.position.cou
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); return g; }
 const SHAPES = new Map();
 export function solidOf(t) { // one thing, standing on y = 0 with its back towards -z
-  const K = THINGS[t.k], G = new T.Group(); G.userData.id = t.id; if (!K) return G; const c = t.c || K.c, key = [t.k, t.w, t.d, t.h, c, t.c2].join(); let S = SHAPES.get(key); if (!S) { const out = {}; K.f(builder(out), t.w, t.d, t.h, c, t.c2 || [], t); S = Object.entries(out).map(([m, L]) => [m, merge(L)]); if (SHAPES.size > 400) SHAPES.clear(); SHAPES.set(key, S); }
+  const K = THINGS[t.k], G = new T.Group(); G.userData.id = t.id; if (!K) return G; const c = t.c || K.c, key = [t.k, t.w, t.d, t.h, c, t.c2, t.c3].join(); let S = SHAPES.get(key); if (!S) { const out = {}; K.f(builder(out), t.w, t.d, t.h, c, t.c2 || [], t); S = Object.entries(out).map(([m, L]) => [m, merge(L)]); if (SHAPES.size > 400) SHAPES.clear(); SHAPES.set(key, S); }
   for (const [m, g] of S) { const [name, sp] = m.split('|'), o = new T.Mesh(g, material(name)), thin = /^(glass:?|water)/.test(name) && name !== 'glassb'; o.castShadow = !thin && K.on !== 'flat'; o.receiveShadow = true; o.userData.id = t.id; if (sp) o.userData.spin = true; if (thin) o.renderOrder = 4; G.add(o); } real(G, t, c, () => onTexture.forEach(f => f())); return G;
 }
 export function seat(G, t) { G.position.set(t.x, t.z || 0, t.y); G.rotation.y = (t.a || 0) * DEG; return G; }

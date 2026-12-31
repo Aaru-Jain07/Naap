@@ -49,11 +49,12 @@ def tidy(steps, rooms):
             o['walls'] = [c.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c or '')) else '' for c in r['walls']]
         o['seen'] = [{'k': x['k'], 'wall': x.get('wall') if x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) else None, 'at': num(x.get('at'), 0, 1) if x.get('at') is not None else 0.5, 'c': x['c'].lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else '',
                       **{q: v for q in ('w', 'h', 'd') for v in [num(x.get(q), 0.3, 40)] if v is not None}, **{q: v for q in ('x', 'y', 'z') for v in [num(x.get(q), 0, 100)] if v is not None}, **({'fix': True} if x.get('fix') else {}),
-                      **({'c2': [c.lower() for c in x['c2'][:3] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c2'), list) else {})}
+                      **({'c2': [c.lower() for c in x['c2'][:3] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c2'), list) else {}),
+                      **({'c3': [c.lower() for c in x['c3'][:16] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c3'), list) else {})}
                      for x in (r.get('seen') or [])[:30] if isinstance(x, dict) and x.get('k') in THINGS]
         if not o['seen']:
             del o['seen']
-        o['opens'] = [{'type': x['type'], 'wall': x['wall'], **{q: num(x.get(q), a, b) for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20))}} for x in (r.get('opens') or [])[:8]
+        o['opens'] = [{'type': x['type'], 'wall': x['wall'], **{q: num(x.get(q), a, b) for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20))}, **({'c': x['c'].lower()} if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else {})} for x in (r.get('opens') or [])[:8]
                       if isinstance(x, dict) and x.get('type') in ('door', 'window') and x.get('wall') in (0, 1, 2, 3) and not isinstance(x.get('wall'), bool) and all(num(x.get(q), a, b) is not None for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20)))]
         if not o['opens']:
             del o['opens']

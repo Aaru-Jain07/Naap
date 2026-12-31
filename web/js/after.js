@@ -17,7 +17,7 @@ const mainWall = r => { const b = r.things.find(x => /^(bed|bedq|bed1|sofa3|sofa
 /** r: a room (changed in place). k: which look. */
 export function dressUp(r, k) {
   const L = LOOKS[k], m = mainWall(r); for (let i = 0; i < 4; i++) r.col[i] = L.one && i === m ? L.one : L.wall; (r.tint ||= {}).c = '#fffdf8'; if (!L.lam) return r;
-  for (const x of fitted(r)) { x.c = L.lam; if (x.c2?.length) x.c2 = [L.lam]; } for (const x of r.things) if (SOFT.test(x.k)) x.c = L.soft; return r;
+  for (const x of r.things) if (made(x.k) || SOFT.test(x.k)) delete x.c3; for (const x of fitted(r)) { x.c = L.lam; if (x.c2?.length) x.c2 = [L.lam]; } for (const x of r.things) if (SOFT.test(x.k)) x.c = L.soft; return r;
 }
 /** What a look needs, line by line: [{k, a: sq ft, lo, hi, n}] */
 export function work(r, k, fine) {

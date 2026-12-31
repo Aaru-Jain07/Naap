@@ -12,7 +12,7 @@ export function solidWall(r, i, mat = hidden, bars = true) {
 }
 /** Wooden frames that stand out of the wall, and a stone sill. */
 export function frames(r, i, skip = []) {
-  const G = new T.Group(), m = material('wood:#6b4527'), st = material('lam:#b9b3a6'), box = (x, y, w, h, d, z, q = m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), q); b.position.set(x + w / 2, y + h / 2, z); b.castShadow = b.receiveShadow = true; b.userData.trim = 1; G.add(b); }; for (const o of place(r, i)) { if (skip.includes(o.id)) continue; const f = .17; box(o.x - f * .6, o.y, f, o.h + f * .5, .14, .07); box(o.x + o.w - f * .4, o.y, f, o.h + f * .5, .14, .07); box(o.x - f * .6, o.y + o.h - f * .3, o.w + f * 1.2, f, .15, .075); if (o.type !== 'door') box(o.x - .2, o.y - .12, o.w + .4, .12, .42, .17, st); } return G;
+  const G = new T.Group(), wood = material('wood:#6b4527'), st = material('lam:#b9b3a6'), box = (x, y, w, h, d, z, q) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), q); b.position.set(x + w / 2, y + h / 2, z); b.castShadow = b.receiveShadow = true; b.userData.trim = 1; G.add(b); }; for (const o of place(r, i)) { if (skip.includes(o.id)) continue; const f = .17, m = o.c ? material('lam:' + o.c) : wood; box(o.x - f * .6, o.y, f, o.h + f * .5, .14, .07, m); box(o.x + o.w - f * .4, o.y, f, o.h + f * .5, .14, .07, m); box(o.x - f * .6, o.y + o.h - f * .3, o.w + f * 1.2, f, .15, .075, m); if (o.type !== 'door') box(o.x - .2, o.y - .12, o.w + .4, .12, .42, .17, st); } return G;
 }
 /** Where the wall is glossy (tiles, polished doors), and where daylight comes through the glass. */
 export function gloss(r, i, th, cv) {
