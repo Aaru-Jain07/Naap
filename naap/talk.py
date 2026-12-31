@@ -151,43 +151,6 @@ def gemini(model, parts, left):
     return ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'] if not p.get('thought'))
 
 
-DRAWERS = ['gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image']
-
-
-def draw(words, pic, wait=50, via=None):
-    """The same photo with the change drawn in, by an AI that edits pictures. -> data URL. Raises when the key may not draw."""
-    end, last = time.time() + wait, None
-    for model in DRAWERS:
-        left = end - time.time()
-        if left < 6 or rest.get(model, 0) > time.time():
-            continue
-        try:
-            body = {'contents': [{'role': 'user', 'parts': [pic, {'text': words}]}], 'generationConfig': {'responseModalities': ['TEXT', 'IMAGE']}}
-            req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key('GEMINI_API_KEY')})
-            with urllib.request.urlopen(req, timeout=left) as r:
-                out = json.loads(r.read())
-            for p in out['candidates'][0]['content']['parts']:
-                d = p.get('inlineData') or p.get('inline_data')
-                if d:
-                    if via is not None:
-                        via.append(model)
-                    return 'data:%s;base64,%s' % (d.get('mimeType') or d.get('mime_type') or 'image/png', d['data'])
-            last = ValueError('no picture')
-        except PASS as e:
-            last = e
-            code = getattr(e, 'code', 0)
-            why = ''
-            if code:
-                try:
-                    why = json.loads(e.read())['error']['message'][:160]
-                except Exception:
-                    pass
-                rest[model] = time.time() + 600
-            if via is not None:
-                via.append('%s:%s %s' % (model, code or type(e).__name__, why))
-    raise last or TimeoutError('draw')
-
-
 def groq(model, parts, left):
     """The same question for Groq. It takes three pictures at most, and this model gives boxes as x1, y1, x2, y2."""
     said, pics = [], 0

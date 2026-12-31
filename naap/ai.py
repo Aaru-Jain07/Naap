@@ -7,7 +7,7 @@ import threading
 import time
 
 from . import measure
-from .talk import ai_on, ask, draw, groq, line_up
+from .talk import ai_on, ask, groq, line_up
 
 LANGS = {'en': 'simple English', 'hg': 'Hinglish (Hindi in Roman letters)', 'hi': 'Hindi', 'mr': 'Marathi', 'gu': 'Gujarati', 'bn': 'Bengali', 'ta': 'Tamil', 'te': 'Telugu'}
 BAD = ('damp', 'crack', 'leak', 'tiles', 'wire')
@@ -216,12 +216,6 @@ def run(d, job=None, role='owner'):
         if not any(v is not None for v in list(seen.values())):
             raise OSError('no answer')
         return {'items': both_say(both_say(seen.get('big') or [], seen.get('lite') or []), seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
-    if task == 'after' and pic and os.environ.get('GEMINI_API_KEY'):
-        via = []
-        try:
-            return {'image': draw('Edit this photo of a room in an Indian home to show it after renovation: %s. Keep the camera, the size of the picture, the room, every piece of furniture, its place and shape, and all small things exactly as they are. Change only what is named. Photo-real, same light, no text.' % line(text, 500), pic, 50, via), 'by': 'ai', 'via': ' | '.join(via)}
-        except Exception as e:
-            return {'image': None, 'by': 'none', 'via': ' | '.join(via) or type(e).__name__}
     if task == 'finish' and pic:
         o = ask([{'text': SAFE + ' This photo shows finished or half-finished house work: %s. List faults a homeowner should ask the contractor to fix, only ones you can see: patches, drips, uneven colour, gaps in grout, cracked or uneven tiles, paint on fittings. Return {"clear":true or false,"faults":["short sentence in %s"]}. clear is false when the photo is too dark, blurred or far. An empty list means none visible.' % (line(text, 80) or 'work', lang)}, pic], 40)
         return {'clear': o.get('clear') is not False, 'faults': [x for x in (line(x, 80) for x in (o.get('faults') or [])[:5]) if x], 'by': 'ai'}
