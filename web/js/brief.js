@@ -7,7 +7,7 @@ import { readPlan } from './planread.js';
 import { focal, readShot, solveRoom } from './size.js';
 import { KIND, doorOf } from './spotting.js';
 import { called, marker } from './mark.js';
-import { colours, rim } from './shade.js';
+import { colours, fitBeam, rim } from './shade.js';
 import { dress, floorOf } from './skin.js';
 import { corners, ft, how, verdict } from './how.js';
 import { HOMEKEYS, roomsOf, stretch } from './plan.js';
@@ -84,6 +84,7 @@ export async function brief(D, name, use, from) {
   /** The boxes round what the photo model recognised, ready to be corrected by hand. */
   function seed(p, type) { if (p.marks) return; p.marks = things(p.D || [], type, p.shade).filter(o => o.d && KIND[o.k]).map(o => ({ k: o.k === 'officechair' && type !== 'study' ? 'chair' : o.k, box: [o.d.x, o.d.y, o.d.x + o.d.w, o.d.y + o.d.h].map(v => Math.max(0, Math.min(1, v))), c: o.c, s: o.s || .5 })); tint(p); }
   function look3(r) { const P = r.ps; if (!P.some(p => p?.D)) { r.see = r.extra?.length ? r.extra.map(x => ({ k: x.k, wall: null, at: .5, c: '', extra: x })) : null; return; } const o = r.size?.ok ? r.size : null, n = P.filter(Boolean).length, V = []; P.forEach((p, i) => { if (!p?.D) return; seed(p, r.type); for (const m of p.marks) V.push({ i, k: m.k, box: m.box, c: m.c, c2: m.c2, s: m.s, face: m.face, sure: m.hand || m.ai, look: m.look, why: m.why }); });
+    if (o) for (const v of V) if (v.k === 'beam') try { v.fit = fitBeam(o, v.i, v, P[v.i]); } catch { v.fit = null; }
     let L; if (o) { const len = w => w % 2 ? o.w : o.l; L = o.gather(V).filter(q => q.from.length > 1 || n < 3 || V.some(v => v.box === q.from[0].box && (v.sure || v.s > .72))).map(q => ({ k: q.k, wall: q.wall ?? null, at: q.wall == null ? .5 : Math.max(.01, Math.min(.99, q.s / len(q.wall))), ...(q.wall == null || KIND[q.k].how === 'free' ? { x: q.x, y: q.y } : {}), w: KIND[q.k].how === 'free' ? undefined : Math.round(q.w * 4) / 4, d: KIND[q.k].area || q.k === 'beam' ? q.d : undefined, h: q.h && KIND[q.k].how !== 'bed' ? Math.round(q.h * 4) / 4 : undefined, z: q.z, c: q.c || '', c2: q.c2 || [], look: q.look, why: q.why, from: q.from, fix: 1 })); }
     else { const N = new Map(); for (const v of V) if (!N.has(v.k)) N.set(v.k, { k: v.k, wall: null, at: .5, c: v.c || '', c2: v.c2 || [], look: v.look, why: v.why, from: V.filter(q => q.k === v.k).map(q => ({ i: q.i, box: q.box })) }); L = [...N.values()]; }
     if (/bedroom|kids|study|store|passage/.test(r.type) && !L.some(q => q.k === 'wardrobe')) L.unshift(...(o?.built || []).filter(b => !r.gone?.includes(b.k + b.wall)).map(b => ({ ...b, built: 1, fix: 1 }))); for (const x of r.extra || []) if (!L.some(q => q.k === x.k)) L.push({ k: x.k, wall: null, at: .5, c: '', extra: x }); for (const q of L) { if (!q.from?.length) continue; try { if (o && !q.built) { const C = colours(o, P, { ...q, s: q.at * (q.wall % 2 ? o.w : o.l) }); if (C) { if (C.c3) q.c3 = C.c3; if (C.c2?.length) q.c2 = C.c2; if (C.c) q.c = C.c; } } if (/^(window|door|fan)$/.test(q.k)) q.c = rim(P[q.from[0].i], q.from[0].box, q.k); } catch (e) { console.warn('shade', e?.message); } } if (o) { dress(o, P, L); try { r.fs = floorOf(o, P) || ''; } catch (e) { console.warn('floor', e?.message); } } r.see = L; }
