@@ -32,6 +32,8 @@ def both_say(a, b):
     """The first list, plus what only the second one saw. A thing already named is not named again as something else."""
     area = lambda q: (q[2] - q[0]) * (q[3] - q[1])
     both = lambda p, q: max(0, min(p[2], q[2]) - max(p[0], q[0])) * max(0, min(p[3], q[3]) - max(p[1], q[1]))
+    if not a:
+        return b[:40]
     out = list(a)
     for q in b:
         near = lambda p: both(p['box'], q['box']) / (min(area(p['box']), area(q['box'])) or 1)
@@ -82,7 +84,8 @@ def boxed(o, size=None):
     for q in L:
         b = [min(1000.0, v) for v in q.pop('b')]
         if b[2] - b[0] > 8 and b[3] - b[1] > 8:
-            out.append({'k': q['k'], 'box': [round(b[i] / 1000, 4) for i in (1, 0, 3, 2)], 'look': q['look'], 'why': q['why']})
+            tall = q['k'] == 'tv' and (b[2] - b[0]) > (b[3] - b[1]) * 1.4        # no TV stands on its end: a dark window
+            out.append({'k': 'window' if tall else q['k'], 'box': [round(b[i] / 1000, 4) for i in (1, 0, 3, 2)], 'look': q['look'], 'why': q['why']})
     area = lambda b: (b[2] - b[0]) * (b[3] - b[1])
     both = lambda a, b: max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
     glass = [q for q in out if q['k'] in ('mirror', 'window', 'tv')]
@@ -190,28 +193,29 @@ def run(d, job=None, role='owner'):
                           'Kinds: %s. wallcab = cupboard fixed high on a wall. sideboard = low cabinet with doors. dresser = drawers with a mirror. falseceil = the shaped or lowered part of the ceiling. ac = split air conditioner. One entry for each door and window. For a bed, box the whole bed with its headboard. Leave out people, clothes and small loose items. '
                           'A mirror, a TV screen and a dark window show reflections: never list a thing that is only a reflection or in another room. A wardrobe with many doors is one wardrobe. Say worn or damaged only when the photo clearly shows it.' % (line(text, 20), lang, ', '.join(SURVEY))}, pic]
         # two different AIs look at the same photo: what one misses the other often sees
+        kind = lambda x: 'groq' if x[0] is groq else 'lite' if 'lite' in x[1] else 'big'
         L, seen = line_up(), {}
 
         def look(who):
             try:
-                seen[who] = boxed(ask(parts, 25, [x for x in L if (x[0] is groq) == (who == 'groq')], good=lambda d: boxed(d, size), via=via), size)
+                seen[who] = boxed(ask(parts, 25, [x for x in L if kind(x) == who], good=lambda d: boxed(d, size), via=via), size)
             except Exception as e:
                 seen[who] = None
                 print('naap survey', who, type(e).__name__)
-        T = [threading.Thread(target=look, args=(w,)) for w in ('gemini', 'groq') if any((x[0] is groq) == (w == 'groq') for x in L)]
+        T = [threading.Thread(target=look, args=(w,)) for w in ('big', 'lite', 'groq') if any(kind(x) == w for x in L)]
         for x in T:
             x.start()
         end = time.time() + 27
         while any(x.is_alive() for x in T) and time.time() < end:
-            if any(len(v or []) > 2 for v in list(seen.values())):       # one good answer is in: the other gets a little longer, no more
-                end = min(end, time.time() + 9)
+            if sum(len(v or []) > 2 for v in list(seen.values())) > 1 or time.time() > end - 13 and any(seen.values()):      # good answers are in: the rest get a little longer, no more
+                end = min(end, time.time() + 4)
                 for x in T:
                     x.join(max(0, end - time.time()))
                 break
             time.sleep(.05)
         if not any(v is not None for v in list(seen.values())):
             raise OSError('no answer')
-        return {'items': both_say(seen.get('gemini') or [], seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
+        return {'items': both_say(both_say(seen.get('big') or [], seen.get('lite') or []), seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
     if task == 'finish' and pic:
         o = ask([{'text': SAFE + ' This photo shows finished or half-finished house work: %s. List faults a homeowner should ask the contractor to fix, only ones you can see: patches, drips, uneven colour, gaps in grout, cracked or uneven tiles, paint on fittings. Return {"clear":true or false,"faults":["short sentence in %s"]}. clear is false when the photo is too dark, blurred or far. An empty list means none visible.' % (line(text, 80) or 'work', lang)}, pic], 40)
         return {'clear': o.get('clear') is not False, 'faults': [x for x in (line(x, 80) for x in (o.get('faults') or [])[:5]) if x], 'by': 'ai'}
