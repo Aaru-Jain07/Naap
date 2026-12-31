@@ -219,6 +219,12 @@ def works():
             return 'no answer: ' + type(e).__name__
     L = line_up()
     out = {n: one([x for x in L if x[0] is f]) for n, f in (('gemini', gemini), ('groq', groq))}
+    try:                                          # which models this key may use
+        req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', headers={'x-goog-api-key': key('GEMINI_API_KEY')})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            out['models'] = ' '.join(m['name'][7:] for m in json.loads(r.read())['models'] if 'generateContent' in m.get('supportedGenerationMethods', []) and 'flash' in m['name'])
+    except Exception:
+        pass
     return {'ai': 'yes' if 'yes' in out.values() else 'no', **out}
 
 
