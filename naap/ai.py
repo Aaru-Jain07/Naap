@@ -20,6 +20,65 @@ on = ai_on
 line = lambda v, n: re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f<>]', ' ', str(v or ''))).strip()[:n]
 
 
+ALIAS = {'cupboard': 'wardrobe', 'closet': 'wardrobe', 'almirah': 'almirah', 'cabinet': 'sideboard', 'wall cabinet': 'wallcab', 'overhead cabinet': 'wallcab', 'dressing table': 'dresser', 'vanity': 'dresser', 'study table': 'desk', 'table': 'desk', 'nightstand': 'bedside', 'bedside table': 'bedside', 'air conditioner': 'ac', 'ceiling fan': 'fan', 'false ceiling': 'falseceil', 'picture': 'painting', 'photo frame': 'painting', 'double bed': 'bed', 'king bed': 'bed', 'sofa': 'sofa3', 'curtains': 'curtain', 'television': 'tv'}
+
+
+def pixels(pic):
+    """Width and height of the sent photo: some models answer in pixels instead of thousandths."""
+    import base64
+    try:
+        b, i = base64.b64decode(pic['inline_data']['data']), 2
+        while b[:2] == b'\xff\xd8' and i + 9 < len(b):
+            n = b[i + 1]
+            if 0xc0 <= n <= 0xcf and n not in (0xc4, 0xc8, 0xcc):
+                return int.from_bytes(b[i + 7:i + 9], 'big'), int.from_bytes(b[i + 5:i + 7], 'big')
+            i += 2 + int.from_bytes(b[i + 2:i + 4], 'big')
+    except (KeyError, ValueError, IndexError, TypeError):
+        pass
+    return None
+
+
+def boxed(o, size=None):
+    """The things in an answer, checked: known kind, a real box, no reflections. Models name the same fields differently."""
+    raw = next((o[k] for k in ('items', 'objects', 'things', 'detections', 'steps') if isinstance(o.get(k), list)), []) if isinstance(o, dict) else []
+    L = []
+    for x in raw[:60]:
+        if not isinstance(x, dict):
+            continue
+        k = str(next((x[q] for q in ('k', 'kind', 'label', 'name', 'type') if x.get(q)), '')).strip().lower()
+        k = k if k in SURVEY else ALIAS.get(k, '')
+        yx = next((x[q] for q in ('box_2d', 'box') if isinstance(x.get(q), list)), None)
+        xy = next((x[q] for q in ('bbox_2d', 'bbox') if isinstance(x.get(q), list)), None)
+        b = yx if yx is not None else [xy[i] for i in (1, 0, 3, 2)] if xy is not None and len(xy) == 4 else None
+        if k not in SURVEY or not isinstance(b, list) or len(b) != 4 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 for v in b):
+            continue
+        L.append({'k': k, 'b': [float(v) for v in b], 'look': x.get('look') if x.get('look') in ('good', 'worn', 'damaged') else 'good', 'why': line(x.get('why'), 200)})
+    top = max((max(q['b']) for q in L), default=0)
+    if top > 1001 and size:                 # pixels
+        for q in L:
+            q['b'] = [q['b'][i] * 1000 / size[1 - i % 2] for i in range(4)]
+    elif 0 < top <= 1.001:                  # shares
+        for q in L:
+            q['b'] = [v * 1000 for v in q['b']]
+    out = []
+    for q in L:
+        b = [min(1000.0, v) for v in q.pop('b')]
+        if b[2] - b[0] > 8 and b[3] - b[1] > 8:
+            out.append({'k': q['k'], 'box': [round(b[i] / 1000, 4) for i in (1, 0, 3, 2)], 'look': q['look'], 'why': q['why']})
+    area = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+    both = lambda a, b: max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    glass = [q for q in out if q['k'] in ('mirror', 'window', 'tv')]
+    out = [q for q in out if not (q['k'] not in ('curtain', 'mirror', 'window', 'tv', 'ac', 'plant', 'desk', 'bed') and any(both(q['box'], g['box']) > area(q['box']) * .85 and area(g['box']) > area(q['box']) * 1.3 for g in glass))]
+    keep = []
+    for q in sorted(out, key=lambda q: -area(q['box'])):      # the same thing listed twice
+        if not any(p['k'] == q['k'] and both(p['box'], q['box']) > area(q['box']) * .7 for p in keep):
+            keep.append(q)
+    beds = [q for q in keep if q['k'] in ('bed', 'bedq', 'bed1')]
+    if len(beds) > 1 and any(q['k'] == 'mirror' for q in out):       # the second bed is the one in the mirror
+        keep = [q for q in keep if q not in beds[1:]]
+    return keep[:40]
+
+
 def picture(d):
     m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(d or ''))
     return {'inline_data': {'mime_type': m.group(1), 'data': m.group(2)}} if m else None
@@ -108,18 +167,11 @@ def run(d, job=None, role='owner'):
         return {'found': [{'k': f['k'], 'room': f.get('room') if f.get('room') in ids else None, 'what': line(f.get('what'), 200), 'sure': f.get('sure') if f.get('sure') in ('low', 'medium', 'high') else 'low'} for f in (o.get('found') or [])[:8] if isinstance(f, dict) and f.get('k') in BAD],
                 'state': o.get('state') if o.get('state') in ('new', 'old', 'paint') else None, 'by': 'ai'}
     if task == 'survey' and pic:
-        o = ask([{'text': SAFE + ' This is a photo of a room (%s) in an Indian home. List EVERY fitted or standing thing you can see, also the ones cut off by the edge. Return {"items":[{"k":kind,"box_2d":[ymin,xmin,ymax,xmax] from 0 to 1000,"look":"good"|"worn"|"damaged","why":"if worn or damaged, one short sentence in %s on what you see, else empty"}]}. '
+        size, via = pixels(pic), []
+        o = ask([{'text': SAFE + ' This is a photo of a room (%s) in an Indian home. List EVERY fitted or standing thing that is really in the room, also the ones cut off by the edge. Return {"items":[{"k":kind,"box_2d":[ymin,xmin,ymax,xmax] from 0 to 1000,"look":"good"|"worn"|"damaged","why":"if worn or damaged, one short sentence in %s on what you see, else empty"}]}. '
                           'Kinds: %s. wallcab = cupboard fixed high on a wall. sideboard = low cabinet with doors. dresser = drawers with a mirror. falseceil = the shaped or lowered part of the ceiling. ac = split air conditioner. One entry for each door and window. For a bed, box the whole bed with its headboard. Leave out people, clothes and small loose items. '
-                          'Say worn or damaged only when the photo clearly shows it.' % (line(text, 20), lang, ', '.join(SURVEY))}, pic], 45)
-        L = []
-        for x in (o.get('items') or [])[:40]:
-            b = x.get('box_2d') if isinstance(x, dict) else None
-            if isinstance(x, dict) and b is None and isinstance(x.get('bbox_2d'), list) and len(x['bbox_2d']) == 4:
-                b = [x['bbox_2d'][i] for i in (1, 0, 3, 2)]
-            if not (isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1000 for v in b) and x.get('k') in SURVEY and b[2] - b[0] > 8 and b[3] - b[1] > 8):
-                continue
-            L.append({'k': x['k'], 'box': [round(b[i] / 1000, 4) for i in (1, 0, 3, 2)], 'look': x.get('look') if x.get('look') in ('good', 'worn', 'damaged') else 'good', 'why': line(x.get('why'), 200)})
-        return {'items': L, 'by': 'ai'}
+                          'A mirror, a TV screen and a dark window show reflections: never list a thing that is only a reflection or in another room. A wardrobe with many doors is one wardrobe. Say worn or damaged only when the photo clearly shows it.' % (line(text, 20), lang, ', '.join(SURVEY))}, pic], 50, good=lambda d: boxed(d, size), via=via)
+        return {'items': boxed(o, size), 'by': 'ai', 'via': ' '.join(via)}
     if task == 'finish' and pic:
         o = ask([{'text': SAFE + ' This photo shows finished or half-finished house work: %s. List faults a homeowner should ask the contractor to fix, only ones you can see: patches, drips, uneven colour, gaps in grout, cracked or uneven tiles, paint on fittings. Return {"clear":true or false,"faults":["short sentence in %s"]}. clear is false when the photo is too dark, blurred or far. An empty list means none visible.' % (line(text, 80) or 'work', lang)}, pic], 40)
         return {'clear': o.get('clear') is not False, 'faults': [x for x in (line(x, 80) for x in (o.get('faults') or [])[:5]) if x], 'by': 'ai'}

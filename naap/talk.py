@@ -173,12 +173,12 @@ def line_up():
     return g + ([(groq, key('GROQ_MODEL') or 'qwen/qwen3.8-27b')] if key('GROQ_API_KEY') else [])
 
 
-def ask(parts, wait=24, who=None):
-    """Asks for JSON: Gemini first, its lighter model next, then Groq. Each takes over when the one before fails."""
+def ask(parts, wait=24, who=None, good=None, via=None):
+    """Asks for JSON: Gemini first, its lighter model next, then Groq. Each takes over when the one before fails, or when good(answer) says its answer is empty. via: a list that gets the name of who answered."""
     L = who or line_up()
     if not L:
         return None
-    end, last = time.time() + wait, None
+    end, last, weak = time.time() + wait, None, None
     for i, (use, model) in enumerate(L):
         left = end - time.time()
         if left < 3:
@@ -187,10 +187,19 @@ def ask(parts, wait=24, who=None):
         try:
             said = use(model, parts, left * .6 if spare else left)
             data = json.loads(re.sub(r'^\s*```(?:json)?|```\s*$', '', said))
-            return data if isinstance(data, dict) else {'steps': data, 'items': data}
+            data = data if isinstance(data, dict) else {'steps': data, 'items': data}
+            if via is not None:
+                via.append(model)
+            if good and not good(data):
+                weak = weak or data
+                print('naap ai', model, 'empty', str(said)[:160])
+                continue
+            return data
         except PASS as e:
             last = e
             print('naap ai', model, getattr(e, 'code', '') or type(e).__name__)
+    if weak is not None:
+        return weak
     raise last or TimeoutError('ai')
 
 
@@ -387,7 +396,7 @@ def declared(d):
     return [r for r in (d.get('wish') or [])[:16] if isinstance(r, dict) and r.get('type') in TYPES]
 
 
-def fit(steps, wish, style):
+def fit(steps, wish, style, alone=False):
     """Puts every listed room into the new house, with the size typed for it, and the chosen look on top."""
     new = next((s for s in steps if s['op'] == 'new'), None)
     if wish and not new:
@@ -395,6 +404,8 @@ def fit(steps, wish, style):
         steps = [new] + [s for s in steps if s['op'] not in ('new', 'room')]
     if not new:
         return steps
+    if wish and alone:            # the photos already say everything: no other rooms, nothing made up
+        new['rooms'] = []
     used = set()
     for w in wish:
         same = [i for i, r in enumerate(new['rooms']) if r['type'] == w['type'] and i not in used]
@@ -414,6 +425,11 @@ def fit(steps, wish, style):
         for k in ('color', 'floor', 'x', 'y'):
             if w.get(k) is not None and w.get(k) != '' and r.get(k) in (None, ''):
                 r[k] = w[k]
+        if w.get('photo') and w.get('seen'):    # measured from the photos: size, colours and things are kept exactly, whatever the AI says
+            keep = {k: r[k] for k in ('name', 'near') if k in r}
+            r.clear()
+            r.update({'things': [], **keep, **w, 'photo': True, 'furnish': False})
+            continue
         if w.get('photo'):          # a photo shows what this room has: the usual furniture stays out
             r['photo'] = True
             if w.get('seen'):
@@ -424,7 +440,7 @@ def fit(steps, wish, style):
             if w.get('seen') or (r.get('things') and r['type'] not in ('kitchen', 'bath', 'toilet')):
                 r['furnish'] = False
     for r in new['rooms']:
-        if r['type'] in ('hall', 'bedroom', 'kids', 'dining'):
+        if r['type'] in ('hall', 'bedroom', 'kids', 'dining') and not (r.get('photo') and r.get('seen')):
             for k in ('accent', 'cloth'):
                 if style.get(k) and not r.get(k):
                     r[k] = style[k]
@@ -436,8 +452,9 @@ def from_photos(d, rooms):
     pics, said = (d.get('photos') or [])[:16], ['The person says: ' + text]
     for i, w in enumerate(wish):
         said.append('ROOM %d is a %s%s%s' % (i, w['type'], ', %s by %s feet' % (w['l'], w['w']) if w.get('l') and w.get('w') else '', '. Already found and placed, do not list again: ' + ', '.join(str(x.get('k')) for x in w['seen'][:30] if isinstance(x, dict)) if w.get('seen') else ''))
+    alone = bool(wish) and not text.strip() and not d.get('plan') and all(w.get('photo') and w.get('seen') for w in wish) and not any(isinstance(p, dict) and p.get('as') != 'room' for p in pics)
     steps, by = None, 'rules'
-    if pics and ai_on():
+    if pics and ai_on() and not alone:
         parts = [{'text': '\n'.join(said)}]
         for p in pics:
             m = re.fullmatch(r'data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)', str(p.get('image') if isinstance(p, dict) else ''))
@@ -453,7 +470,7 @@ def from_photos(d, rooms):
         steps = tidy((whole(t) if spots(ROOMS, t) or re.search(r'\d\s*(?:bhk|b\.h\.k|बीएचके|बी\s*एच\s*के)', t) else []) if made or not rooms else rules(text, rooms, d.get('here')) if text else [], rooms)
     clean = lambda L: (tidy([{'op': 'new', 'rooms': L}], rooms) or [{'rooms': []}])[0]['rooms']
     look = (clean([{'type': 'hall', **st}]) or [{}])[0]
-    steps = fit(steps, clean(wish), look)
+    steps = fit(steps, clean(wish), look, alone)
     new = next((s for s in steps if s['op'] == 'new'), None)
     if new and by == 'rules':       # "study table in the bedroom": the thing goes to the room named in the same phrase
         for part in re.split(r'[,.;]|\band\b|\baur\b|और|आणि', plain(text)):

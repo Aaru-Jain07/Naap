@@ -180,6 +180,19 @@ class Talk(unittest.TestCase):
         self.assertEqual([o['type'] for o in r['opens']], ['window'])
         self.assertEqual((r['seen'][0]['c2'], r['seen'][0]['fix'], r['seen'][1]['x'], r['seen'][1]['y']), (['#964b36'], True, 7, 6))
 
+    def test_photo_answers_are_checked(self):
+        from naap import ai
+        it = lambda k, b, **o: {'k': k, 'box_2d': b, **o}
+        room = ai.boxed({'items': [it('bed', [400, 200, 900, 800]), it('mirror', [200, 820, 700, 990]), it('bed', [400, 830, 600, 980]), it('wallcab', [250, 840, 350, 900]), it('wardrobe', [100, 0, 900, 190]), it('wardrobe', [120, 10, 880, 100])]})
+        self.assertEqual(sorted(q['k'] for q in room), ['bed', 'mirror', 'wardrobe'])          # nothing from the mirror, nothing twice
+        self.assertEqual(ai.boxed({'objects': [{'label': 'Air conditioner', 'bbox_2d': [100, 50, 600, 550]}, {'label': 'bed', 'bbox_2d': [0, 600, 1100, 1200]}]}, (1100, 1467))[1]['k'], 'ac')
+        self.assertEqual(ai.boxed({'items': [it('door', [.1, .2, .9, .4])]})[0]['box'], [.2, .1, .4, .9])
+
+    def test_an_empty_answer_goes_to_the_next(self):
+        from naap import talk
+        a, b = (lambda m, p, t: '{"items":[]}'), (lambda m, p, t: '{"items":[1]}')
+        self.assertEqual(talk.ask([], 9, [(a, 'x'), (b, 'y')], lambda d: d['items'])['items'], [1]); self.assertEqual(talk.ask([], 9, [(a, 'x')], lambda d: d['items'])['items'], [])
+
     def test_groq_takes_over(self):
         import io, urllib.error, urllib.request
         from naap import ai, talk
