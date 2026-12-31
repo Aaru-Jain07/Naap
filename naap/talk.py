@@ -168,8 +168,14 @@ def groq(model, parts, left):
     return re.sub(r'(?s)^.*</think>', '', out['choices'][0]['message']['content'])
 
 
+MORE_GEMINI = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite']
+rest = {}          # model -> until when it is left alone, after it said its limit is used up
+
+
 def line_up():
-    g = [(gemini, m) for m in dict.fromkeys([key('GEMINI_MODEL') or 'gemini-flash-latest', 'gemini-flash-lite-latest'])] if key('GEMINI_API_KEY') else []
+    names = [key('GEMINI_MODEL') or 'gemini-flash-latest', *MORE_GEMINI]            # every model has its own free limit
+    g = [(gemini, m) for m in dict.fromkeys(names) if rest.get(m, 0) < time.time()] if key('GEMINI_API_KEY') else []
+    g = g or ([(gemini, 'gemini-flash-lite-latest')] if key('GEMINI_API_KEY') else [])
     return g + ([(groq, key('GROQ_MODEL') or 'qwen/qwen3.8-27b')] if key('GROQ_API_KEY') else [])
 
 
@@ -185,7 +191,7 @@ def ask(parts, wait=24, who=None, good=None, via=None):
             break
         spare = i < len(L) - 1 and L[-1][0] is groq            # keep some time for the backup
         try:
-            said = use(model, parts, left * .6 if spare else left)
+            said = use(model, parts, left * .6 if spare else min(left, 20) if i < len(L) - 1 else left)
             data = json.loads(re.sub(r'^\s*```(?:json)?|```\s*$', '', said))
             data = data if isinstance(data, dict) else {'steps': data, 'items': data}
             if via is not None:
@@ -197,6 +203,8 @@ def ask(parts, wait=24, who=None, good=None, via=None):
             return data
         except PASS as e:
             last = e
+            if getattr(e, 'code', 0) in (404, 429) and use is gemini:
+                rest[model] = time.time() + (3600 if e.code == 404 else 90)
             print('naap ai', model, getattr(e, 'code', '') or type(e).__name__)
             if via is not None:
                 via.append('%s:%s' % (model, getattr(e, 'code', '') or type(e).__name__))

@@ -222,7 +222,7 @@ class Talk(unittest.TestCase):
             urllib.request.urlopen = lambda r, timeout=None: (seen.append(json.loads(r.data)), io.BytesIO(b'{"choices":[{"message":{"content":"{}"}}]}'))[1]
             talk.ask([{'text': 'JSON'}] + [pic] * 5, 9, [(talk.groq, 'm')]); self.assertEqual(sum(c['type'] == 'image_url' for c in seen[0]['messages'][1]['content']), 3)
         finally:
-            urllib.request.urlopen = real; os.environ.pop('GEMINI_API_KEY', None); os.environ.pop('GROQ_API_KEY', None)
+            urllib.request.urlopen = real; talk.rest.clear(); os.environ.pop('GEMINI_API_KEY', None); os.environ.pop('GROQ_API_KEY', None)
 
     def test_changes(self):
         for x, want in [('bedroom ki wall B par ek khidki lagao', [('window', 'b', 1)]), ('sofa hatao aur ek jhula lagao', [('remove', 'h', 'sofa3'), ('add', 'h', 'jhula')]), ('hall ko 16 by 12 karo', [('size', 'h', 16)]), ('paint the hall green', [('paint', 'h', '#a9b67c')]), ('kitchen ka floor marble karo', [('floor', 'k', 'marble')]),
