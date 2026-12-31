@@ -1,1 +1,1 @@
-{"type":"module","private":true,"name":"naap","scripts":{"start":"python3 dev_server.py","test":"python3 -m unittest discover -s tests -v && node tests/words.mjs && node tests/house.mjs && node tests/size.mjs"}}
+{"type":"module","private":true,"name":"naap","scripts":{"start":"python3 dev_server.py","test":"python3 -m unittest discover -s tests -v && node tests/words.mjs && node tests/house.mjs && node tests/size.mjs && node tests/preload.mjs"}}
