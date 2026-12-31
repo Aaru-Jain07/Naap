@@ -203,26 +203,44 @@ def run(d, job=None, role='owner'):
         kind = lambda x: 'groq' if x[0] is groq else 'lite' if 'lite' in x[1] else 'big'
         L, seen = line_up(), {}
 
+        small = ('beam', 'switches', 'downlight', 'vent')
+        ask2 = [{'text': SAFE + ' This is a photo of a room in an Indian home. Look only at the walls and the ceiling, slowly, from left to right. Return {"beams":[{"face":[[y,x],[y,x],[y,x],[y,x]]}],"switches":[box],"downlights":[box],"vents":[box]}. All numbers 0 to 1000, box = [ymin,xmin,ymax,xmax]. '
+                          'beams: every long horizontal step just under the ceiling, where the upper part of a wall stands out or a strip of ceiling hangs lower: above windows, above an air conditioner, along the top of a wall. Its lower edge is a long straight line with a shadow. face = the four corners of its upright front: top left and top right where it meets the ceiling, then bottom right and bottom left. Follow the slope of the lines. '
+                          'switches: each switchboard and each socket plate. downlights: each small light set into the ceiling. vents: each grille or plate in the ceiling. Leave a list empty when there is none. Never list what is only a reflection.'}, pic]
+
+        def details():
+            o = ask(ask2, 25, [x for x in L if kind(x) == 'lite'] or L, good=lambda d: isinstance(d, dict), via=via)
+            raw = [{'k': 'beam', 'face': b['face'], 'box_2d': [f([p[i] for p in b['face']]) for f in (min, max) for i in (0, 1)]} for b in (o.get('beams') or [])[:5] if isinstance(b, dict) and isinstance(b.get('face'), list) and len(b['face']) == 4 and all(isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) for v in p) for p in b['face'])]
+            for name, k in (('switches', 'switches'), ('downlights', 'downlight'), ('vents', 'vent')):
+                raw += [{'k': k, 'box_2d': b.get('box_2d') or b.get('box') if isinstance(b, dict) else b} for b in (o.get(name) or [])[:12]]
+            return boxed({'items': raw}, size)
+
         def look(who):
             try:
+                if who == 'wall':
+                    seen[who] = details()
+                    return
                 seen[who] = boxed(ask(parts, 25, [x for x in L if kind(x) == who], good=lambda d: boxed(d, size), via=via), size)
             except Exception as e:
                 seen[who] = None
                 print('naap survey', who, type(e).__name__)
-        T = [threading.Thread(target=look, args=(w,)) for w in ('big', 'lite', 'groq') if any(kind(x) == w for x in L)]
+        T = [threading.Thread(target=look, args=(w,)) for w in ('big', 'lite', 'groq') if any(kind(x) == w for x in L)] + [threading.Thread(target=look, args=('wall',))]
         for x in T:
             x.start()
         end = time.time() + 27
         while any(x.is_alive() for x in T) and time.time() < end:
-            if sum(len(v or []) > 2 for v in list(seen.values())) > 1 or time.time() > end - 13 and any(seen.values()):      # good answers are in: the rest get a little longer, no more
+            if sum(len(v or []) > 2 for w, v in list(seen.items()) if w != 'wall') > 1 and 'wall' in seen or time.time() > end - 13 and any(seen.values()):      # good answers are in: the rest get a little longer, no more
                 end = min(end, time.time() + 4)
                 for x in T:
                     x.join(max(0, end - time.time()))
                 break
             time.sleep(.05)
+        wall = seen.pop('wall', None) or []
         if not any(v is not None for v in list(seen.values())):
             raise OSError('no answer')
-        return {'items': both_say(both_say(seen.get('big') or [], seen.get('lite') or []), seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
+        room = both_say(both_say(seen.get('big') or [], seen.get('lite') or []), seen.get('groq') or [])
+        room = [q for q in room if q['k'] not in small or not any(p['k'] == q['k'] for p in wall)] + wall      # the closer look wins for small things
+        return {'items': room, 'by': 'ai', 'via': ' '.join(via)}
     if task == 'advise' and pic:
         f = d.get('facts') if isinstance(d.get('facts'), dict) else {}
         f = {k: f[k] for k in ('room', 'l', 'w', 'h', 'floor', 'things', 'budget') if k in f}
