@@ -198,6 +198,8 @@ def ask(parts, wait=24, who=None, good=None, via=None):
         except PASS as e:
             last = e
             print('naap ai', model, getattr(e, 'code', '') or type(e).__name__)
+            if via is not None:
+                via.append('%s:%s' % (model, getattr(e, 'code', '') or type(e).__name__))
     if weak is not None:
         return weak
     raise last or TimeoutError('ai')

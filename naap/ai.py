@@ -3,9 +3,10 @@ Gemini does the reading and the wording. It never sets a size or a price: every 
 import json
 import os
 import re
+import threading
 
 from . import measure
-from .talk import ai_on, ask
+from .talk import ai_on, ask, groq, line_up
 
 LANGS = {'en': 'simple English', 'hg': 'Hinglish (Hindi in Roman letters)', 'hi': 'Hindi', 'mr': 'Marathi', 'gu': 'Gujarati', 'bn': 'Bengali', 'ta': 'Tamil', 'te': 'Telugu'}
 BAD = ('damp', 'crack', 'leak', 'tiles', 'wire')
@@ -21,6 +22,22 @@ line = lambda v, n: re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f<>]', ' ', str(v or '
 
 
 ALIAS = {'cupboard': 'wardrobe', 'closet': 'wardrobe', 'almirah': 'almirah', 'cabinet': 'sideboard', 'wall cabinet': 'wallcab', 'overhead cabinet': 'wallcab', 'dressing table': 'dresser', 'vanity': 'dresser', 'study table': 'desk', 'table': 'desk', 'nightstand': 'bedside', 'bedside table': 'bedside', 'air conditioner': 'ac', 'ceiling fan': 'fan', 'false ceiling': 'falseceil', 'picture': 'painting', 'photo frame': 'painting', 'double bed': 'bed', 'king bed': 'bed', 'sofa': 'sofa3', 'curtains': 'curtain', 'television': 'tv'}
+
+
+SAME = [{'bed', 'bedq', 'bed1'}, {'wardrobe', 'almirah'}, {'dresser', 'sideboard', 'desk', 'bedside', 'tvunit', 'mirror'}, {'window', 'tv', 'painting', 'mirror'}, {'fan', 'light', 'pendant'}, {'sofa3', 'sofa2', 'armchair'}, {'chair', 'officechair', 'stool'}]
+
+
+def both_say(a, b):
+    """The first list, plus what only the second one saw. A thing already named is not named again as something else."""
+    area = lambda q: (q[2] - q[0]) * (q[3] - q[1])
+    both = lambda p, q: max(0, min(p[2], q[2]) - max(p[0], q[0])) * max(0, min(p[3], q[3]) - max(p[1], q[1]))
+    out = list(a)
+    for q in b:
+        near = lambda p: both(p['box'], q['box']) / (min(area(p['box']), area(q['box'])) or 1)
+        kin = lambda p: p['k'] == q['k'] or any(p['k'] in g and q['k'] in g for g in SAME)
+        if not any(near(p) > (.45 if kin(p) else .85) for p in a) and not (a and q['k'] == 'rug') and not (q['k'] in ('bed', 'bedq', 'bed1', 'fan', 'falseceil', 'wardrobe') and any(p['k'] == q['k'] for p in a)):
+            out.append(q)
+    return out[:40]
 
 
 def pixels(pic):
@@ -168,10 +185,26 @@ def run(d, job=None, role='owner'):
                 'state': o.get('state') if o.get('state') in ('new', 'old', 'paint') else None, 'by': 'ai'}
     if task == 'survey' and pic:
         size, via = pixels(pic), []
-        o = ask([{'text': SAFE + ' This is a photo of a room (%s) in an Indian home. List EVERY fitted or standing thing that is really in the room, also the ones cut off by the edge. Return {"items":[{"k":kind,"box_2d":[ymin,xmin,ymax,xmax] from 0 to 1000,"look":"good"|"worn"|"damaged","why":"if worn or damaged, one short sentence in %s on what you see, else empty"}]}. '
+        parts = [{'text': SAFE + ' This is a photo of a room (%s) in an Indian home. List EVERY fitted or standing thing that is really in the room, also the ones cut off by the edge. Return {"items":[{"k":kind,"box_2d":[ymin,xmin,ymax,xmax] from 0 to 1000,"look":"good"|"worn"|"damaged","why":"if worn or damaged, one short sentence in %s on what you see, else empty"}]}. '
                           'Kinds: %s. wallcab = cupboard fixed high on a wall. sideboard = low cabinet with doors. dresser = drawers with a mirror. falseceil = the shaped or lowered part of the ceiling. ac = split air conditioner. One entry for each door and window. For a bed, box the whole bed with its headboard. Leave out people, clothes and small loose items. '
-                          'A mirror, a TV screen and a dark window show reflections: never list a thing that is only a reflection or in another room. A wardrobe with many doors is one wardrobe. Say worn or damaged only when the photo clearly shows it.' % (line(text, 20), lang, ', '.join(SURVEY))}, pic], 50, good=lambda d: boxed(d, size), via=via)
-        return {'items': boxed(o, size), 'by': 'ai', 'via': ' '.join(via)}
+                          'A mirror, a TV screen and a dark window show reflections: never list a thing that is only a reflection or in another room. A wardrobe with many doors is one wardrobe. Say worn or damaged only when the photo clearly shows it.' % (line(text, 20), lang, ', '.join(SURVEY))}, pic]
+        # two different AIs look at the same photo: what one misses the other often sees
+        L, seen = line_up(), {}
+
+        def look(who):
+            try:
+                seen[who] = boxed(ask(parts, 40, [x for x in L if (x[0] is groq) == (who == 'groq')], good=lambda d: boxed(d, size), via=via), size)
+            except Exception as e:
+                seen[who] = None
+                print('naap survey', who, type(e).__name__)
+        T = [threading.Thread(target=look, args=(w,)) for w in ('gemini', 'groq') if any((x[0] is groq) == (w == 'groq') for x in L)]
+        for x in T:
+            x.start()
+        for x in T:
+            x.join(42)
+        if all(v is None for v in seen.values()):
+            raise OSError('no answer')
+        return {'items': both_say(seen.get('gemini') or [], seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
     if task == 'finish' and pic:
         o = ask([{'text': SAFE + ' This photo shows finished or half-finished house work: %s. List faults a homeowner should ask the contractor to fix, only ones you can see: patches, drips, uneven colour, gaps in grout, cracked or uneven tiles, paint on fittings. Return {"clear":true or false,"faults":["short sentence in %s"]}. clear is false when the photo is too dark, blurred or far. An empty list means none visible.' % (line(text, 80) or 'work', lang)}, pic], 40)
         return {'clear': o.get('clear') is not False, 'faults': [x for x in (line(x, 80) for x in (o.get('faults') or [])[:5]) if x], 'by': 'ai'}

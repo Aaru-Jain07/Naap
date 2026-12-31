@@ -188,6 +188,12 @@ class Talk(unittest.TestCase):
         self.assertEqual(ai.boxed({'objects': [{'label': 'Air conditioner', 'bbox_2d': [100, 50, 600, 550]}, {'label': 'bed', 'bbox_2d': [0, 600, 1100, 1200]}]}, (1100, 1467))[1]['k'], 'ac')
         self.assertEqual(ai.boxed({'items': [it('door', [.1, .2, .9, .4])]})[0]['box'], [.2, .1, .4, .9])
 
+    def test_two_ais_agree(self):
+        from naap import ai
+        q = lambda k, *b: {'k': k, 'box': list(b)}
+        got = ai.both_say([q('window', .5, .37, .74, .52), q('sideboard', .67, .58, .89, .87)], [q('tv', .5, .37, .74, .52), q('desk', .71, .52, .83, .59), q('dresser', .67, .58, .88, .87), q('ac', .82, .09, .97, .31)])
+        self.assertEqual([x['k'] for x in got], ['window', 'sideboard', 'desk', 'ac'])
+
     def test_an_empty_answer_goes_to_the_next(self):
         from naap import talk
         a, b = (lambda m, p, t: '{"items":[]}'), (lambda m, p, t: '{"items":[1]}')
@@ -210,8 +216,8 @@ class Talk(unittest.TestCase):
             urllib.request.urlopen = fake; os.environ['GROQ_API_KEY'] = 'g'
             for gem in ('', 'x'):
                 os.environ['GEMINI_API_KEY'] = gem; asked.clear()
-                self.assertEqual(ai.run(q)['items'][0]['box'], [.2, .1, .4, .3]); self.assertEqual(asked[-1], 'api.groq.com')
-            good[0] = True; asked.clear(); self.assertEqual(ai.run(q)['items'][0]['box'], [.2, .1, .4, .3]); self.assertNotIn('api.groq.com', asked)
+                self.assertEqual(ai.run(q)['items'][0]['box'], [.2, .1, .4, .3]); self.assertIn('api.groq.com', asked)
+            good[0] = True; asked.clear(); self.assertEqual([x['box'] for x in ai.run(q)['items']], [[.2, .1, .4, .3]])     # both looked, the thing is named once
             pic = {'inline_data': {'mime_type': 'image/jpeg', 'data': 'AA'}}; seen = []
             urllib.request.urlopen = lambda r, timeout=None: (seen.append(json.loads(r.data)), io.BytesIO(b'{"choices":[{"message":{"content":"{}"}}]}'))[1]
             talk.ask([{'text': 'JSON'}] + [pic] * 5, 9, [(talk.groq, 'm')]); self.assertEqual(sum(c['type'] == 'image_url' for c in seen[0]['messages'][1]['content']), 3)
