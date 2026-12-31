@@ -68,6 +68,8 @@ def clean(d):
         tint = r.get('tint') or {}
         room['tint'] = {k: tint[k] for k in ('c', 'f', 't') if re.fullmatch(r'#[0-9a-f]{6}', str(tint.get(k) or ''))}  # ceiling, floor, wall tiles
         room['px'], room['py'] = n(r.get('px') or 0, -500, 500, 'Position'), n(r.get('py') or 0, -500, 500, 'Position')
+        if re.fullmatch(r'[a-z0-9]{4,16}', str(r.get('fs') or '')):
+            room['fs'] = r['fs']                      # the picture of the real floor, kept on the owner's device
         room['things'] = []
         for t in (r.get('things') or [])[:60]:
             if not re.fullmatch(r'[a-z0-9]{2,12}', str(t.get('k') or '')):
@@ -77,7 +79,8 @@ def clean(d):
                                    'w': n(t.get('w'), 0.1, 40, 'Item width'), 'd': n(t.get('d'), 0.02, 40, 'Item depth'), 'h': n(t.get('h'), 0.02, 30, 'Item height'),
                                    'c': t['c'] if re.fullmatch(r'#[0-9a-f]{6}', str(t.get('c') or '')) else '', 'm': bool(t.get('m')),
                                    **({'c2': [c for c in t['c2'][:3] if re.fullmatch(r'#[0-9a-f]{6}', str(c))]} if isinstance(t.get('c2'), list) else {}),
-                                   **({'c3': [c for c in t['c3'][:16] if re.fullmatch(r'#[0-9a-f]{6}', str(c))]} if isinstance(t.get('c3'), list) else {})})
+                                   **({'c3': [c for c in t['c3'][:16] if re.fullmatch(r'#[0-9a-f]{6}', str(c))]} if isinstance(t.get('c3'), list) else {}),
+                                   **({'sk': t['sk']} if re.fullmatch(r'[a-z0-9]{4,16}', str(t.get('sk') or '')) else {})})
         room['renew'] = [{'k': x['k'], 'do': x['do'], 'c': x['c'] if re.fullmatch(r'#[0-9a-f]{6}', str(x.get('c') or '')) else '', 'why': s(x.get('why'), 200)} for x in (r.get('renew') or [])[:40]
                          if isinstance(x, dict) and re.fullmatch(r'[a-z0-9]{2,12}', str(x.get('k') or '')) and x.get('do') in ('fix', 'new', 'out')]
         for i in (r.get('items') or [])[:24]:
@@ -87,7 +90,7 @@ def clean(d):
             if wi not in (0, 1, 2, 3):
                 raise Bad(400, 'Bad wall')
             room['openings'].append({'id': ident(o.get('id')), 'wall': wi, **({'x': n(o['x'], 0, 100, 'Door position')} if o.get('x') is not None else {}), 'type': 'door' if o.get('type') == 'door' else 'window',
-                                     'w': n(o.get('w'), 0.5, 40, 'Opening width'), 'h': n(o.get('h'), 0.5, 30, 'Opening height'), **({'y': n(o['y'], 0, 20, 'Sill')} if o.get('y') is not None else {}), **({'c': o['c']} if re.fullmatch(r'#[0-9a-f]{6}', str(o.get('c') or '')) else {})})
+                                     'w': n(o.get('w'), 0.5, 40, 'Opening width'), 'h': n(o.get('h'), 0.5, 30, 'Opening height'), **({'y': n(o['y'], 0, 20, 'Sill')} if o.get('y') is not None else {}), **({'c': o['c']} if re.fullmatch(r'#[0-9a-f]{6}', str(o.get('c') or '')) else {}), **({'sk': o['sk']} if re.fullmatch(r'[a-z0-9]{4,16}', str(o.get('sk') or '')) else {})})
         rooms.append(room)
     if len({r['id'] for r in rooms}) != len(rooms):
         raise Bad(400, 'Two rooms have the same id')

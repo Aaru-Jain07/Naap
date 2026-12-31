@@ -29,5 +29,5 @@ export function renew(D, list, o) {
 export function carryOut(A, finish) {
   for (const { room: r, items, renew: N } of A) { r.renew = N; for (const q of items) { const x = r.things.find(x => x.id === q.id), c = q.to || N.find(n => n.k === q.k)?.c;
     if (q.k === 'walls') { r.work.wall_paint = q.do !== 'keep'; if (q.do !== 'keep') for (let i = 0; i < 4; i++) { r.col[i] = c; finish(r, i, 'p', true); } } else if (q.k === 'ceiling') { r.work.ceiling_paint = q.do === 'fix'; r.work.false_ceiling = q.do === 'new'; } else if (q.k === 'floor') r.work.floor_tile = r.work.skirting = q.do === 'new'; if (!x) continue;
-    if (q.do === 'out') r.things = r.things.filter(y => y !== x); else if (q.do !== 'keep') { if (THINGS[x.k].c && c) { x.c = c; delete x.c3; if (x.c2?.length) x.c2 = [c]; } if (THINGS[x.k].fit) x.m = true; } else if (THINGS[x.k].fit) x.m = false; } r.work.wardrobe = r.things.some(x => x.m && THINGS[x.k].fit); }
+    if (q.do === 'out') r.things = r.things.filter(y => y !== x); else if (q.do !== 'keep') { if (THINGS[x.k].c && c) { x.c = c; delete x.c3; delete x.sk; if (x.c2?.length) x.c2 = [c]; } if (THINGS[x.k].fit) x.m = true; } else if (THINGS[x.k].fit) x.m = false; } r.work.wardrobe = r.things.some(x => x.m && THINGS[x.k].fit); }
 }

@@ -28,7 +28,7 @@ export function carry(rooms, steps, H) {
     if (s.op === 'nodoor' || s.op === 'nowindow') { const y = s.op.slice(2), L = r.openings.filter(o => (y === 'door') === (o.type === 'door') && all.includes(o.wall)); for (const o of L.slice(0, s.wall == null ? 1 : 9)) { H.link(r, o); say(r, `− ${t(y)}, ${W(o.wall)}`); } if (!L.length) say(r, t('tkNo', { n: t(y) }), false); }
     if (s.op === 'paint') { for (const i of all) { r.col[i] = s.color; H.finish(r, i, 'p', true); } say(r, `${t('dzPaint')} <i class="dotc" style="background:${s.color}"></i>${s.wall == null ? '' : ' ' + W(s.wall)}`); }
     if (s.op === 'tiles' || s.op === 'notiles') { const on = s.op === 'tiles'; for (const i of all) H.finish(r, i, 't', on); if (on && s.h) r.tileH = Math.min(s.h, r.h); say(r, `${on ? '+' : '−'} ${t('dzTiles')}${s.wall == null ? '' : ', ' + W(s.wall)}${on ? ', ' + ftText(r.tileH) : ''}`); }
-    if (s.op === 'floor') { r.floor = s.floor; if (r.tint?.f) r.tint.f = ''; say(r, `${t('dzFloor')}: ${t('fl_' + s.floor)}`); }
+    if (s.op === 'floor') { r.floor = s.floor; delete r.fs; if (r.tint?.f) r.tint.f = ''; say(r, `${t('dzFloor')}: ${t('fl_' + s.floor)}`); }
     if (s.op === 'furnish') { furnish(r); say(r, t('dzInside', { n: r.things.length }).replace(/^.*\((\d+)\).*$/, '+ $1')); } if (s.op === 'empty') { r.things = []; say(r, t('dzEmpty')); }
   }
   return { rooms: R, notes, guess: guess.filter(find), room: at };
