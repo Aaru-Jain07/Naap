@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+import time
 
 from . import measure
 from .talk import ai_on, ask, groq, line_up
@@ -193,16 +194,22 @@ def run(d, job=None, role='owner'):
 
         def look(who):
             try:
-                seen[who] = boxed(ask(parts, 40, [x for x in L if (x[0] is groq) == (who == 'groq')], good=lambda d: boxed(d, size), via=via), size)
+                seen[who] = boxed(ask(parts, 25, [x for x in L if (x[0] is groq) == (who == 'groq')], good=lambda d: boxed(d, size), via=via), size)
             except Exception as e:
                 seen[who] = None
                 print('naap survey', who, type(e).__name__)
         T = [threading.Thread(target=look, args=(w,)) for w in ('gemini', 'groq') if any((x[0] is groq) == (w == 'groq') for x in L)]
         for x in T:
             x.start()
-        for x in T:
-            x.join(42)
-        if all(v is None for v in seen.values()):
+        end = time.time() + 27
+        while any(x.is_alive() for x in T) and time.time() < end:
+            if any(len(v or []) > 2 for v in list(seen.values())):       # one good answer is in: the other gets a little longer, no more
+                end = min(end, time.time() + 9)
+                for x in T:
+                    x.join(max(0, end - time.time()))
+                break
+            time.sleep(.05)
+        if not any(v is not None for v in list(seen.values())):
             raise OSError('no answer')
         return {'items': both_say(seen.get('gemini') or [], seen.get('groq') or []), 'by': 'ai', 'via': ' '.join(via)}
     if task == 'finish' and pic:

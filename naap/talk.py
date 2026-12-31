@@ -144,7 +144,7 @@ PASS = (KeyError, IndexError, ValueError, TypeError, OSError)     # anything tha
 
 
 def gemini(model, parts, left):
-    body = {'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}
+    body = {'contents': [{'role': 'user', 'parts': parts[1:]}], 'systemInstruction': {'parts': [parts[0]]}, 'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json', 'thinkingConfig': {'thinkingBudget': 0} if '-2.5-' in model else {'thinkingLevel': 'low'}}}
     req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key('GEMINI_API_KEY')})
     with urllib.request.urlopen(req, timeout=left) as r:
         out = json.loads(r.read())
@@ -191,7 +191,7 @@ def ask(parts, wait=24, who=None, good=None, via=None):
             break
         spare = i < len(L) - 1 and L[-1][0] is groq            # keep some time for the backup
         try:
-            said = use(model, parts, left * .6 if spare else min(left, 20) if i < len(L) - 1 else left)
+            said = use(model, parts, left * .6 if spare else min(left, 13) if i < len(L) - 1 else left)
             data = json.loads(re.sub(r'^\s*```(?:json)?|```\s*$', '', said))
             data = data if isinstance(data, dict) else {'steps': data, 'items': data}
             if via is not None:
