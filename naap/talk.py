@@ -12,7 +12,7 @@ from .bill import DOOR, SMALL, WIN
 
 TYPES = ('hall', 'bedroom', 'kids', 'kitchen', 'dining', 'bath', 'toilet', 'pooja', 'study', 'balcony', 'utility', 'store', 'passage', 'shop')
 FLOORS = ('tile', 'marble', 'grey', 'red', 'wood', 'dark', 'green', 'bare')
-THINGS = ('sofa3 sofa2 sofal armchair chair stool diwan ctable side tvunit tv rug lamp plant bigplant painting clock curtain shoerack bed bedq bed1 bunk crib bedside wardrobe sliding almirah loft dresser desk '
+THINGS = ('beam downlight vent sofa3 sofa2 sofal armchair chair stool diwan ctable side tvunit tv rug lamp plant bigplant painting clock curtain shoerack bed bedq bed1 bunk crib bedside wardrobe sliding almirah loft dresser desk '
           'officechair bookshelf rack dine4 dine6 crockery counter drawerunit sinkunit hobunit wallcab tallunit sideboard falseceil fridge chimney microwave purifier cylinder mixer wc indianwc basin basinp mirror shower glasswall tub geyser '
           'bucket towel exhaust washer utilsink dryer fan light pendant tube ac cooler switches mandir jhula bench cane tulsi iron stairs pillar partition ledge shopcounter scooter').split()
 OPS = ('new', 'room', 'drop', 'size', 'add', 'remove', 'move', 'door', 'window', 'nodoor', 'nowindow', 'paint', 'tiles', 'notiles', 'floor', 'furnish', 'empty', 'look')
@@ -52,7 +52,7 @@ def tidy(steps, rooms):
                       **({'c2': [c.lower() for c in x['c2'][:3] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c2'), list) else {}),
                       **({'c3': [c.lower() for c in x['c3'][:16] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c))]} if isinstance(x.get('c3'), list) else {}),
                       **({'sk': x['sk']} if re.fullmatch(r'[a-z0-9]{4,16}', str(x.get('sk') or '')) else {})}
-                     for x in (r.get('seen') or [])[:30] if isinstance(x, dict) and x.get('k') in THINGS]
+                     for x in (r.get('seen') or [])[:50] if isinstance(x, dict) and x.get('k') in THINGS]
         if not o['seen']:
             del o['seen']
         o['opens'] = [{'type': x['type'], 'wall': x['wall'], **{q: num(x.get(q), a, b) for q, a, b in (('x', 0, 100), ('w', 1, 40), ('h', 1, 30), ('y', 0, 20))}, **({'c': x['c'].lower()} if re.fullmatch(r'#[0-9a-fA-F]{6}', str(x.get('c') or '')) else {}), **({'sk': x['sk']} if re.fullmatch(r'[a-z0-9]{4,16}', str(x.get('sk') or '')) else {})} for x in (r.get('opens') or [])[:8]

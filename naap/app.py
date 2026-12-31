@@ -71,7 +71,7 @@ def clean(d):
         if re.fullmatch(r'[a-z0-9]{4,16}', str(r.get('fs') or '')):
             room['fs'] = r['fs']                      # the picture of the real floor, kept on the owner's device
         room['things'] = []
-        for t in (r.get('things') or [])[:60]:
+        for t in (r.get('things') or [])[:80]:
             if not re.fullmatch(r'[a-z0-9]{2,12}', str(t.get('k') or '')):
                 raise Bad(400, 'Bad item')
             room['things'].append({'id': ident(t.get('id')), 'k': t['k'], 'x': n(t.get('x'), -5, 105, 'Position'), 'y': n(t.get('y'), -5, 105, 'Position'),
